@@ -3,6 +3,9 @@
 
 Safety rules enforced IN CODE (not just in the docs):
   * dry run is the default; live needs LIVE=1 AND a manual workflow run AND schema_verified=true in config.json
+  * the owner approves an exact batch: the preview prints a plan hash; live refuses unless --approved-plan equals the hash of the batch being posted
+  * until live_test_passed=true only ONE video may be posted (then the owner confirms it is live before more are scheduled)
+  * never post twice: the ledger entry is written BEFORE the request; an ambiguous failure marks it `unknown`, which blocks any retry until `reconcile` finds the post in Buffer
   * the Buffer key is read ONLY from the environment variable BUFFER_API_KEY; it is never printed, logged, or taken from argv
   * only videos with a manifest whose `approved_on` is set (created by `prepare` from videos/<id>/publish/APPROVED_TO_POST)
   * max 4 posts per channel per New York day; one post per (video, channel), ever (ledger)
@@ -22,6 +25,10 @@ CONFIG, LEDGER, MANI = QDIR / "config.json", QDIR / "ledger.json", QDIR / "manif
 CHANNELS = ("youtube", "tiktok", "instagram")
 NY = ZoneInfo("America/New_York")
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".m4v", ".mkv")
+
+
+class Definite(Exception):
+    """Buffer answered and refused: no post was created, so a retry is safe."""
 
 
 class Refuse(Exception):
@@ -102,6 +109,43 @@ def render_plan(c, mans, plan, skipped, live):
     return "\n".join(L)
 
 
+def plan_hash(c, mans, plan):
+    rows = [[p["id"], p["channel"], mans[p["id"]]["sha256"], hashlib.sha256(mans[p["id"]]["caption"].encode()).hexdigest()[:12], mans[p["id"]].get("publish_at") or c["buffer"].get("mode", "")] for p in plan]
+    return hashlib.sha256(json.dumps(sorted(rows)).encode()).hexdigest()[:12]
+
+
+VISIBILITY = {"youtube": "public (set explicitly in the post)", "instagram": "public (Instagram posts are always public; the account must be a professional account, not a personal profile)",
+              "tiktok": "NOT CONFIRMED: Buffer's API has no visibility setting; depends on TikTok/Buffer app status and your account"}
+
+
+def preview_text(c, mans, plan, skipped):
+    mode = c["buffer"].get("mode", "shareNow"); L = []
+    for vid in sorted({p["id"] for p in plan}):
+        m = mans[vid]
+        L += [f"=== {vid}: {m['title']} ({m['duration_s']} s) ===", f"video   : {m['asset']}  sha256 {m['sha256'][:12]}  ({m['size']//1048576} MB)",
+              f"cover   : frame at {m['cover_offset_ms']/1000:.0f} s (Buffer picks a frame; it takes no cover image)", "caption :", "    " + m["caption"].replace("\n", "\n    ")]
+        for p in plan:
+            if p["id"] != vid: continue
+            ch = c["channels"][p["channel"]]
+            when = {"shareNow": "publish now", "addToQueue": "next Buffer queue slot", "customScheduled": m.get("publish_at") or c["buffer"].get("due_at", "?")}.get(mode, mode)
+            L.append(f"post to : {p['channel'].upper()} account '{ch.get('name', '?')}' | visibility: {VISIBILITY[p['channel']]} | when: {when} | automatic publishing")
+        L.append("")
+    for sk in skipped: L.append(f"(not included) {sk[0]} {sk[1]}: {sk[2]}")
+    L.append(f"PLAN HASH {plan_hash(c, mans, plan)}   (live run posts exactly this and nothing else)")
+    return "\n".join(L)
+
+
+def cmd_preview(a, buf=None):
+    c, mans, led = cfg(), manifests(), ledger(); plan, skipped = make_plan(c, mans, led, only=a.only)
+    if not c.get("buffer", {}).get("live_test_passed"): plan = plan_first_video(plan)
+    print(preview_text(c, mans, plan, skipped)); return 0
+
+
+def plan_first_video(plan):
+    if not plan: return plan
+    first = sorted({p["id"] for p in plan})[0]; return [p for p in plan if p["id"] == first]
+
+
 def instagram_ids(plan): return sorted({p["id"] for p in plan if p["channel"] == "instagram"})
 
 
@@ -133,6 +177,11 @@ class Buffer:
 
     def create_post(self, m, channel, url, channel_id):
         try: return self.S.create_post(self, m, channel, url, channel_id)      # returns Buffer post id
+        except RuntimeError as e: raise Definite(str(e))                       # Buffer's typed refusal: nothing was created
+        # any other failure (timeout, HTTP error) raises Refuse = ambiguous: the caller marks the entry `unknown`
+
+    def find_post(self, channel_id, caption, url):
+        try: return self.S.find_post(self, channel_id, caption, url)
         except RuntimeError as e: raise Refuse(str(e))
 
     def post_status(self, post_id):
@@ -167,25 +216,40 @@ def cmd_summary(a, buf=None):
 def cmd_publish(a, buf=None):
     c, mans, led = cfg(), manifests(), ledger()
     live = os.environ.get("LIVE") == "1" and a.live
-    plan, skipped = make_plan(c, mans, led, only=a.only)
+    plan, skipped = make_plan(c, mans, led, only=a.only); b = c.get("buffer", {})
+    if not b.get("live_test_passed"): plan = plan_first_video(plan)          # first real post: ONE video only
     if not live:
-        print(render_plan(c, mans, plan, skipped, False)); print("Dry run: no post was created."); return 0
+        print(render_plan(c, mans, plan, skipped, False)); print("PLAN HASH", plan_hash(c, mans, plan)); print("Dry run: no post was created."); return 0
     if os.environ.get("GITHUB_EVENT_NAME") == "schedule": raise Refuse("live posting is not allowed on a schedule trigger; run the workflow manually")
+    if a.approved_plan != plan_hash(c, mans, plan): raise Refuse(f"the batch changed since the owner approved it (hash {plan_hash(c, mans, plan)} != approved {a.approved_plan}); nothing was posted")
+    if [e for e in led if e["status"] in ("creating", "unknown")]: raise Refuse("a previous post is unresolved (creating/unknown): run reconcile first; nothing was posted")
     need = instagram_ids(plan)
     if need and sorted(x for x in (a.confirm_instagram or "").split(",") if x) != need:
         raise Refuse(f"Instagram posts are always public. To post {need} pass --confirm-instagram {','.join(need)} (the owner must confirm in chat first)")
-    b = c.get("buffer", {})
-    if not b.get("save_to_draft", True) and not b.get("live_test_passed"):
-        raise Refuse("real (non-draft) posts are locked until one draft-only live test succeeded: set buffer.live_test_passed=true after the owner confirms")
     buf = buf or Buffer(c)
     print(render_plan(c, mans, plan, skipped, True))
     for p in plan:
         m = mans[p["id"]]; ch = p["channel"]; chid = c["channels"][ch]["channelId"]
         if not chid or chid == "UNSET": raise Refuse(f"channelId for {ch} is not set in config.json")
-        pid = buf.create_post(m, ch, public_url(c, m), chid)
-        led.append({"id": p["id"], "channel": ch, "day": today(), "buffer_post_id": pid, "status": "scheduled", "created": dt.datetime.now(NY).isoformat(timespec="seconds")})
-        save(LEDGER, led); print(f"  created {p['id']} -> {ch} (status scheduled)")
+        entry = {"id": p["id"], "channel": ch, "day": today(), "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds")}
+        led.append(entry); save(LEDGER, led)                                  # written BEFORE the request: a crash can never lead to a blind retry
+        try: pid = buf.create_post(m, ch, public_url(c, m), chid)
+        except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  FAILED {p['id']} -> {ch}: {e}"); continue
+        except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  UNKNOWN {p['id']} -> {ch}: {e}. Not retried."); return 3
+        entry["buffer_post_id"] = pid; entry["status"] = "scheduled"; save(LEDGER, led); print(f"  created {p['id']} -> {ch} (Buffer post {pid})")
     return 0
+
+
+def cmd_reconcile(a, buf=None):
+    """Resolve entries stuck in creating/unknown by asking Buffer for the channel's posts. Only a confirmed absence makes a retry possible."""
+    c, led = cfg(), ledger(); mans = manifests(); stuck = [e for e in led if e["status"] in ("creating", "unknown")]
+    if not stuck: print("nothing unresolved"); return 0
+    buf = buf or Buffer(c)
+    for e in stuck:
+        found = buf.find_post(c["channels"][e["channel"]]["channelId"], mans[e["id"]]["caption"], public_url(c, mans[e["id"]]))
+        if found: e["buffer_post_id"], e["status"] = found["id"], found["status"]; print(f"  {e['id']} {e['channel']}: found in Buffer as {found['id']} ({found['status']})")
+        else: e["status"] = "error"; e["note"] = "reconcile: not in Buffer"; print(f"  {e['id']} {e['channel']}: NOT in Buffer; retry is now allowed")
+    save(LEDGER, led); return 0
 
 
 def cmd_cleanup(a, buf=None):
@@ -194,7 +258,7 @@ def cmd_cleanup(a, buf=None):
     if not [e for e in led if e["status"] != "sent"]: print("nothing pending"); save(QDIR / "pending.json", []); return 0
     buf = buf or Buffer(c)
     for e in led:
-        if e["status"] == "sent": continue
+        if e["status"] in ("sent", "creating", "unknown") or not e.get("buffer_post_id"): continue
         st = buf.post_status(e["buffer_post_id"]); e["status"] = st if st in ("sent", "error", "sending", "scheduled", "draft", "needs_approval") else e["status"]
     save(LEDGER, led); keep = pending_ids(led); save(QDIR / "pending.json", keep)
     print("still hosted (not confirmed sent):", keep or "none"); return 0
@@ -255,9 +319,9 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
-        p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true")
+        p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "prepare":
@@ -265,11 +329,12 @@ def main(argv=None):
                 m = prepare(vid); print(f"manifest written. Upload videos/{vid}/final.mp4 to the private release as '{m['asset']}'. sha256 {m['sha256'][:12]}")
             return 0
         if a.cmd == "summary": return cmd_summary(a)
+        if a.cmd == "preview": return cmd_preview(a)
         if a.cmd == "check-git":
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 

@@ -1,12 +1,13 @@
 # daily-post: publish approved videos through the official Buffer API.   Free: public repo => standard runners and Pages are free.
-# DRY RUN by default. Live = manual trigger + live=true (+ confirm_instagram for Instagram). Videos are NEVER committed to git:
+# DRY RUN by default. Live = manual trigger + live=true + approved_plan=<hash from the preview the owner approved>. Videos are NEVER committed to git:
 # they live in the private DRAFT release "approved-media", are fetched with the workflow's GITHUB_TOKEN, deployed to Pages as a build
 # artifact, and removed from Pages only after Buffer reports the post as `sent` (action=cleanup).
 name: daily-post
 on:
   workflow_dispatch:
     inputs:
-      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent", default: "publish", type: choice, options: [publish, cleanup] }
+      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile] }
+      approved_plan:      { description: "PLAN HASH the owner approved in chat (live runs post exactly that batch, nothing else)", default: "" }
       live:               { description: "true = really post (default false = dry run)", default: "false" }
   # schedule: OFF. Owner rule: do not schedule cleanup until one manual cleanup run has worked. Even then it may only run cleanup.
 permissions: {}                           # every job below asks only for what it needs
@@ -31,17 +32,10 @@ jobs:
       - run: $PY plan                      # full plan in the log
       - id: s
         run: $PY summary                   # one line: video ids, per channel, Instagram (PUBLIC) ids; also in the run summary
-  approve:                                 # live runs only. Environment "live-post" has YOU as required reviewer: one tap on the run page.
+      - run: $PY preview                 # full preview incl. PLAN HASH
+  stage:
     needs: plan
     if: needs.plan.outputs.live == 'true' && needs.plan.outputs.count != '0'
-    name: "APPROVE? ${{ needs.plan.outputs.summary }}"
-    runs-on: ubuntu-latest
-    permissions: {}
-    environment: live-post
-    steps:
-      - run: echo "Approved by the environment reviewer"
-  stage:
-    needs: [plan, approve]
     runs-on: ubuntu-latest
     permissions: { contents: read }       # TO VERIFY with a dry run: if draft releases are not listed with read, change to write (see SKILL.md)
     steps:
@@ -71,10 +65,23 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}     # the ONLY place the key is read
           LIVE: "1"
           IG_IDS: ${{ needs.plan.outputs.ig }}              # exactly the Instagram ids the approver saw
-        run: $PY publish --live --confirm-instagram "$IG_IDS"
-      - run: |
+        run: $PY publish --live --confirm-instagram "$IG_IDS" --approved-plan "${{ inputs.approved_plan }}"
+      - if: always()                         # the ledger must be saved even if posting failed, or a retry could double-post
+        run: |
           git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
-          git add queue/daily-post/ledger.json; git diff --cached --quiet || { git commit -m "daily-post ledger"; git push; }
+          git add queue/daily-post/ledger.json; git diff --cached --quiet || { git commit -m "daily-post ledger"; git pull --rebase -q || true; git push; }
+  reconcile:
+    if: inputs.action == 'reconcile'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+        run: $PY reconcile
+      - if: always()
+        run: |
+          git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
+          git add queue/daily-post/ledger.json; git diff --cached --quiet || { git commit -m "daily-post ledger (reconcile)"; git push; }
   cleanup-check:
     if: inputs.action == 'cleanup'
     runs-on: ubuntu-latest

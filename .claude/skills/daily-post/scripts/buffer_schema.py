@@ -26,6 +26,13 @@ query PostStatus($id: PostId!) {
   }
 }"""
 
+FIND_POSTS = """
+query Find($org: OrganizationId!, $ids: [ChannelId!]!) {
+  posts(first: 50, input: { organizationId: $org, filter: { channelIds: $ids } }) {
+    edges { node { id status text createdAt externalLink } }
+  }
+}"""
+
 DAILY_LIMIT = """
 query Limits($ids: [ChannelId!]!) {
   dailyPostingLimits(input: { channelIds: $ids }) { channelId isAtLimit scheduled }
@@ -38,8 +45,8 @@ def build_input(cfg, manifest, channel, url, channel_id):
     b = cfg["buffer"]; ai = bool(b.get("ai_generated_flag", True))
     inp = {"text": manifest["caption"], "channelId": channel_id, "schedulingType": "automatic", "mode": b.get("mode", "addToQueue"),
            "assets": [{"video": {"url": url, "metadata": {"thumbnailOffset": int(manifest["cover_offset_ms"])}}}]}
-    if b.get("save_to_draft", True): inp["saveToDraft"] = True          # safe first test: nothing is published
-    if inp["mode"] == "customScheduled": inp["dueAt"] = b["due_at"]
+    if b.get("save_to_draft", False): inp["saveToDraft"] = True         # only for explicit draft tests
+    if inp["mode"] == "customScheduled": inp["dueAt"] = manifest.get("publish_at") or b["due_at"]
     if channel == "youtube":
         inp["metadata"] = {"youtube": {"title": manifest["title"][:100], "categoryId": b.get("youtube_category_id", YOUTUBE_CATEGORY_SCIENCE_TECH),
                                        "type": "short", "privacy": "public", "madeForKids": False, "isAiGenerated": ai}}
@@ -68,3 +75,14 @@ def post_status(client, post_id):
     out = _data(client.call(POST_STATUS, {"id": post_id}))["post"]
     if out.get("__typename") != "PostSuccess": raise RuntimeError("cannot read post: " + str(out.get("message", out.get("__typename")))[:200])
     return out["post"]["status"]
+
+
+def find_post(client, channel_id, caption, url):
+    """Look for a post Buffer already has for this channel with the same caption (used to resolve an ambiguous create)."""
+    org = client.c["buffer"].get("organization_id")
+    if not org: raise RuntimeError("config.buffer.organization_id is not set")
+    edges = _data(client.call(FIND_POSTS, {"org": org, "ids": [channel_id]}))["posts"]["edges"]
+    for e in edges:
+        n = e["node"]
+        if n["text"].strip() == caption.strip(): return n
+    return None

@@ -77,11 +77,11 @@ class SchemaTests(unittest.TestCase):
     def test_limit_and_error_union_refuse(self):
         c = {"buffer": {"schema_verified": True}}
         b = D.Buffer(c, lambda d, v: {"data": {"dailyPostingLimits": [{"isAtLimit": True}]}})
-        with self.assertRaises(D.Refuse): b.create_post(mani("001"), "tiktok", "u", "c1")
+        with self.assertRaises(D.Definite): b.create_post(mani("001"), "tiktok", "u", "c1")
         b = D.Buffer(c, lambda d, v: {"data": {"dailyPostingLimits": []}, "errors": [{"message": "x"}]})
-        with self.assertRaises(D.Refuse): b.create_post(mani("001"), "tiktok", "u", "c1")
+        with self.assertRaises(D.Definite): b.create_post(mani("001"), "tiktok", "u", "c1")
         def tr(d, v): return {"data": {"dailyPostingLimits": []}} if "Limits" in d else {"data": {"createPost": {"__typename": "MutationError", "message": "Channel not found"}}}
-        with self.assertRaises(D.Refuse): D.Buffer(c, tr).create_post(mani("001"), "tiktok", "u", "c1")
+        with self.assertRaises(D.Definite): D.Buffer(c, tr).create_post(mani("001"), "tiktok", "u", "c1")
 if __name__ == "__main__" and False: pass
 
 class ApprovalTests(unittest.TestCase):
@@ -89,13 +89,64 @@ class ApprovalTests(unittest.TestCase):
         plan = [{"id": "020", "channel": c} for c in D.CHANNELS] + [{"id": "021", "channel": "youtube"}, {"id": "021", "channel": "tiktok"}]
         line = D.summary_text(plan); self.assertIn("VIDEOS 020,021", line); self.assertIn("INSTAGRAM (PUBLIC): 020", line); self.assertIn("YouTube: 020,021", line)
         self.assertIn("Instagram: none", D.summary_text([{"id": "021", "channel": "tiktok"}]))
-    def test_non_draft_locked_until_test_passed(self):
-        c = json.loads(json.dumps(C)); c["buffer"] = {"schema_verified": True, "save_to_draft": False}
-        D.save(D.CONFIG, c); D.save(D.MANI / "001.json", mani("001")); D.save(D.LEDGER, [])
-        os.environ["LIVE"] = "1"
-        try: self.assertEqual(D.main(["publish", "--live", "--confirm-instagram", "001"]), 2)
+
+class PublishSafety(unittest.TestCase):
+    def setup_cfg(self, passed=False, two=True):
+        c = json.loads(json.dumps(C)); c["buffer"] = {"schema_verified": True, "mode": "shareNow", "live_test_passed": passed}
+        for ch in ("tiktok", "instagram"): c["channels"][ch]["enabled"] = False
+        D.save(D.CONFIG, c)
+        for f in D.MANI.glob("*.json"): f.unlink()
+        D.save(D.MANI / "001.json", mani("001"))
+        if two: D.save(D.MANI / "002.json", mani("002"))
+        D.save(D.LEDGER, []); return c
+    class FakeBuf:
+        def __init__(s, mode="ok"): s.mode = mode; s.n = 0
+        def create_post(s, m, ch, url, chid):
+            s.n += 1
+            if s.mode == "ambiguous": raise D.Refuse("Buffer request failed: TimeoutError")
+            if s.mode == "definite": raise D.Definite("Channel not found")
+            return f"P{s.n}"
+        def find_post(s, chid, cap, url): return None
+    def args(self, h, ig=""):
+        import argparse; return argparse.Namespace(live=True, only=None, confirm_instagram=ig, approved_plan=h)
+    def h(self, c):
+        mans = D.manifests(); plan, _ = D.make_plan(c, mans, D.ledger()); return D.plan_hash(c, mans, D.plan_first_video(plan) if not c["buffer"]["live_test_passed"] else plan)
+    def test_first_post_is_one_video_only(self):
+        c = self.setup_cfg(passed=False); os.environ["LIVE"] = "1"
+        try: self.assertEqual(D.cmd_publish(self.args(self.h(c)), self.FakeBuf()), 0)
         finally: os.environ.pop("LIVE")
-        self.assertEqual(D.ledger(), [])
+        self.assertEqual({e["id"] for e in D.ledger()}, {"001"})
+    def test_hash_mismatch_posts_nothing(self):
+        self.setup_cfg(); os.environ["LIVE"] = "1"; fb = self.FakeBuf()
+        try:
+            with self.assertRaises(D.Refuse): D.cmd_publish(self.args("deadbeef0000"), fb)
+        finally: os.environ.pop("LIVE")
+        self.assertEqual(fb.n, 0)
+    def test_ambiguous_failure_blocks_retry(self):
+        c = self.setup_cfg(); os.environ["LIVE"] = "1"
+        try:
+            self.assertEqual(D.cmd_publish(self.args(self.h(c)), self.FakeBuf("ambiguous")), 3)
+            self.assertEqual(D.ledger()[0]["status"], "unknown")
+            fb = self.FakeBuf()
+            with self.assertRaises(D.Refuse): D.cmd_publish(self.args("x"), fb)
+            with self.assertRaises(D.Refuse): D.cmd_publish(self.args(self.h(c)), fb)
+            self.assertEqual(fb.n, 0)
+        finally: os.environ.pop("LIVE")
+    def test_definite_failure_allows_retry_and_reconcile_finds_post(self):
+        c = self.setup_cfg(two=False); os.environ["LIVE"] = "1"
+        try: D.cmd_publish(self.args(self.h(c)), self.FakeBuf("definite"))
+        finally: os.environ.pop("LIVE")
+        self.assertEqual(D.ledger()[0]["status"], "error")
+        plan, _ = D.make_plan(c, D.manifests(), D.ledger()); self.assertEqual(len(plan), 1)
+        D.save(D.LEDGER, [{"id": "001", "channel": "youtube", "day": D.today(), "status": "unknown", "buffer_post_id": None}])
+        class FB:
+            def find_post(s, chid, cap, url): return {"id": "PX", "status": "sent"}
+        D.cmd_reconcile(None, FB()); self.assertEqual((D.ledger()[0]["buffer_post_id"], D.ledger()[0]["status"]), ("PX", "sent"))
+    def test_preview_shows_visibility_and_hash(self):
+        c = self.setup_cfg(two=False); c["channels"]["instagram"]["enabled"] = True; c["channels"]["tiktok"]["enabled"] = True
+        mans = D.manifests(); plan, sk = D.make_plan(c, mans, []); txt = D.preview_text(c, mans, plan, sk)
+        self.assertIn("PLAN HASH", txt); self.assertIn("NOT CONFIRMED", txt); self.assertIn("public", txt); self.assertIn("automatic publishing", txt)
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)

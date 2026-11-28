@@ -5,24 +5,28 @@
  "channels": {
   "youtube": {
    "enabled": true,
-   "channelId": "UNSET"
+   "channelId": "UNSET",
+   "name": "UNSET"
   },
   "tiktok": {
    "enabled": false,
-   "channelId": "UNSET"
+   "channelId": "UNSET",
+   "name": "UNSET"
   },
   "instagram": {
    "enabled": false,
-   "channelId": "UNSET"
+   "channelId": "UNSET",
+   "name": "UNSET"
   }
  },
  "buffer": {
   "endpoint": "https://api.buffer.com",
   "schema_verified": false,
-  "mode": "addToQueue",
-  "save_to_draft": true,
+  "mode": "shareNow",
+  "save_to_draft": false,
   "ai_generated_flag": true,
   "youtube_category_id": "28",
-  "live_test_passed": false
+  "live_test_passed": false,
+  "organization_id": "UNSET"
  }
 }
