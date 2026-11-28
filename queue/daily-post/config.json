@@ -28,5 +28,6 @@
   "youtube_category_id": "28",
   "live_test_passed": false,
   "organization_id": "UNSET"
- }
+ },
+ "hold_from": 16
 }

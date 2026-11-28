@@ -147,6 +147,12 @@ class PublishSafety(unittest.TestCase):
         mans = D.manifests(); plan, sk = D.make_plan(c, mans, []); txt = D.preview_text(c, mans, plan, sk)
         self.assertIn("PLAN HASH", txt); self.assertIn("NOT CONFIRMED", txt); self.assertIn("public", txt); self.assertIn("automatic publishing", txt)
 
+class HoldTest(unittest.TestCase):
+    def test_hold_from_skips_016_onward(self):
+        c = json.loads(json.dumps(C)); c["hold_from"] = 16
+        plan, sk = D.make_plan(c, {"015-x": mani("015-x"), "016-x": mani("016-x")}, [])
+        self.assertEqual({p["id"] for p in plan}, {"015-x"}); self.assertTrue(any("HELD" in s[2] for s in sk))
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)

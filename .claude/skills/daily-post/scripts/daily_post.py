@@ -87,6 +87,8 @@ def make_plan(c, mans, led, day=None, only=None):
     for vid, m in mans.items():
         if only and vid not in only: continue
         if not m.get("approved_on"): skipped.append((vid, "*", "not approved for posting")); continue
+        hold = c.get("hold_from")
+        if hold and vid[:3].isdigit() and int(vid[:3]) >= int(hold): skipped.append((vid, "*", f"HELD by owner: videos {hold} onward wait for the signature-sound decision")); continue
         for ch in m["channels"]:
             if not c.get("channels", {}).get(ch, {}).get("enabled"): skipped.append((vid, ch, "channel disabled in config")); continue
             if any(e["id"] == vid and e["channel"] == ch and e["status"] != "error" for e in led): skipped.append((vid, ch, "duplicate: already in ledger")); continue
