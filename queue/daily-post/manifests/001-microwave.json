@@ -1,0 +1,16 @@
+{
+ "id": "001-microwave",
+ "approved_on": "2026-11-28",
+ "asset": "001-microwave.mp4",
+ "sha256": "1f80d84847faf047799116def42b5f053a228b4410f9cef59fedc9fdfd6ebf85",
+ "size": 64426968,
+ "duration_s": 87.66,
+ "cover_offset_ms": 80000,
+ "title": "Your Microwave Doesn't Heat Your Food (Your Food Does)",
+ "caption": "Your microwave never sends heat into your food. It makes your food heat itself. Built part by part: magnetron, waveguide, chamber, turntable, door.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#microwave #howitworks #science #physics #engineering",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ]
+}

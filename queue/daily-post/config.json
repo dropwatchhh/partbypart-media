@@ -21,7 +21,7 @@
  },
  "buffer": {
   "endpoint": "https://api.buffer.com",
-  "schema_verified": false,
+  "schema_verified": true,
   "mode": "shareNow",
   "save_to_draft": false,
   "ai_generated_flag": true,
