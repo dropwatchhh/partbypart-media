@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""daily-post: publish approved videos through the official Buffer API (run by GitHub Actions).  stdlib only.
+
+Safety rules enforced IN CODE (not just in the docs):
+  * dry run is the default; live needs LIVE=1 AND a manual workflow run AND schema_verified=true in config.json
+  * the Buffer key is read ONLY from the environment variable BUFFER_API_KEY; it is never printed, logged, or taken from argv
+  * only videos with a manifest whose `approved_on` is set (created by `prepare` from videos/<id>/publish/APPROVED_TO_POST)
+  * max 4 posts per channel per New York day; one post per (video, channel), ever (ledger)
+  * Instagram needs --confirm-instagram <ids> that exactly matches the Instagram posts about to be made; never on a schedule trigger
+  * a hosted video is removed from the site ONLY after Buffer reports that post as `sent`
+  * no video is ever committed to git (tests + the workflow check this)
+
+Commands:  prepare <id> | plan | fetch | stage | verify-urls | publish | cleanup
+"""
+import argparse, datetime as dt, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.request
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(os.environ.get("DAILY_POST_ROOT") or Path(__file__).resolve().parents[4])
+QDIR = ROOT / "queue" / "daily-post"
+CONFIG, LEDGER, MANI = QDIR / "config.json", QDIR / "ledger.json", QDIR / "manifests"
+CHANNELS = ("youtube", "tiktok", "instagram")
+NY = ZoneInfo("America/New_York")
+VIDEO_EXT = (".mp4", ".mov", ".webm", ".m4v", ".mkv")
+
+
+class Refuse(Exception):
+    """A safety rule stopped the run. Nothing was posted."""
+
+
+def today(): return dt.datetime.now(NY).date().isoformat()
+def load(p, default=None): return json.loads(Path(p).read_text()) if Path(p).exists() else default
+def save(p, obj): Path(p).parent.mkdir(parents=True, exist_ok=True); Path(p).write_text(json.dumps(obj, indent=1, ensure_ascii=False) + "\n")
+def cfg(): return load(CONFIG, {})
+def ledger(): return load(LEDGER, [])
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ manifests
+def manifests():
+    out = {}
+    for p in sorted(MANI.glob("*.json")):
+        m = json.loads(p.read_text()); out[m["id"]] = m
+    return out
+
+
+def prepare(vid):
+    """Local only. Build the manifest for an approved video. Refuses if it was not approved for posting."""
+    vd = ROOT / "videos" / vid
+    mark = vd / "publish" / "APPROVED_TO_POST"
+    if not mark.exists(): raise Refuse(f"{vid}: no publish/APPROVED_TO_POST. The owner must say 'Approved for posting: {vid[:3]}' first.")
+    post = load(vd / "publish" / "post.json"); mp4 = vd / "final.mp4"
+    if not mp4.exists(): raise Refuse(f"{vid}: final.mp4 missing")
+    pr = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name:format=duration",
+                                             "-of", "json", str(mp4)]))
+    w, h, dur = pr["streams"][0]["width"], pr["streams"][0]["height"], float(pr["format"]["duration"])
+    if (w, h) != (1080, 1920): raise Refuse(f"{vid}: expected 1080x1920, got {w}x{h}")
+    tags = " ".join("#" + t for t in post["hashtags"][:5])
+    ai = load(ROOT / "channel.json", {}).get("ai_disclosure_line", "AI narration: the voiceover is synthetic.")
+    m = {"id": vid, "approved_on": (mark.read_text().strip().splitlines() or [today()])[0][:40], "asset": f"{vid}.mp4", "sha256": sha256(mp4), "size": mp4.stat().st_size,
+         "duration_s": round(dur, 2), "cover_offset_ms": int(float(post.get("cover_time_s", 1)) * 1000), "title": post["title"][:100],
+         "caption": f'{post["caption"]}\n\n{ai}\n\n{tags}', "channels": list(CHANNELS)}
+    save(MANI / f"{vid}.json", m)
+    return m
+
+
+# ------------------------------------------------------------------ planning (pure, no network)
+def pending_ids(led):
+    """videos that must stay hosted: any ledger entry Buffer has NOT confirmed as sent."""
+    return sorted({e["id"] for e in led if e["status"] != "sent"})
+
+
+def make_plan(c, mans, led, day=None, only=None):
+    day = day or today(); cap = int(c.get("max_per_channel_per_day", 4)); plan, skipped = [], []
+    count = {ch: sum(1 for e in led if e["channel"] == ch and e["day"] == day and e["status"] != "error") for ch in CHANNELS}
+    for vid, m in mans.items():
+        if only and vid not in only: continue
+        if not m.get("approved_on"): skipped.append((vid, "*", "not approved for posting")); continue
+        for ch in m["channels"]:
+            if not c.get("channels", {}).get(ch, {}).get("enabled"): skipped.append((vid, ch, "channel disabled in config")); continue
+            if any(e["id"] == vid and e["channel"] == ch and e["status"] != "error" for e in led): skipped.append((vid, ch, "duplicate: already in ledger")); continue
+            if count[ch] >= cap: skipped.append((vid, ch, f"daily cap {cap} reached for {ch}")); continue
+            count[ch] += 1; plan.append({"id": vid, "channel": ch})
+    return plan, skipped
+
+
+def public_url(c, m): return c["pages_base_url"].rstrip("/") + "/media/" + m["asset"]
+
+
+def render_plan(c, mans, plan, skipped, live):
+    L = [f"MODE: {'LIVE' if live else 'DRY RUN (nothing is sent; no network calls)'}  | day {today()} (New York)"]
+    for p in plan:
+        m = mans[p["id"]]
+        L.append(f"  WOULD POST  {p['id']} -> {p['channel']}   url={public_url(c, m)}   cover@{m['cover_offset_ms']}ms   {m['duration_s']}s   sha256={m['sha256'][:12]}")
+        L.append("      caption: " + m["caption"].replace("\n", " | ")[:160] + "...")
+    for s in skipped: L.append(f"  SKIP        {s[0]} {s[1]}: {s[2]}")
+    if not plan: L.append("  nothing to post")
+    return "\n".join(L)
+
+
+def instagram_ids(plan): return sorted({p["id"] for p in plan if p["channel"] == "instagram"})
+
+
+# ------------------------------------------------------------------ Buffer (the only network code that uses the key)
+class SchemaUnverified(Refuse): pass
+
+
+class Buffer:
+    """Thin client. The GraphQL documents live in buffer_schema.py and MUST be filled in from Buffer's official docs
+    (developers.buffer.com) and tested before schema_verified is set to true. Until then every call refuses."""
+    def __init__(self, c, transport=None):
+        self.c = c; self.transport = transport
+        if not c.get("buffer", {}).get("schema_verified"): raise SchemaUnverified("buffer.schema_verified is false: the Buffer GraphQL documents are not verified yet")
+        import buffer_schema as S; self.S = S
+
+    def _key(self):
+        k = os.environ.get("BUFFER_API_KEY")
+        if not k: raise Refuse("BUFFER_API_KEY is not set (add it as a GitHub Actions secret)")
+        return k
+
+    def call(self, doc, variables):
+        if self.transport: return self.transport(doc, variables)
+        req = urllib.request.Request(self.c["buffer"]["endpoint"], json.dumps({"query": doc, "variables": variables}).encode(),
+                                     {"Content-Type": "application/json", "Authorization": "Bearer " + self._key()})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
+        except urllib.error.HTTPError as e: raise Refuse(f"Buffer HTTP {e.code}")          # body not echoed (could contain request data)
+        except Exception as e: raise Refuse("Buffer request failed: " + type(e).__name__)
+
+    def create_post(self, m, channel, url, channel_id):
+        try: return self.S.create_post(self, m, channel, url, channel_id)      # returns Buffer post id
+        except RuntimeError as e: raise Refuse(str(e))
+
+    def post_status(self, post_id):
+        try: return self.S.post_status(self, post_id)   # draft | needs_approval | scheduled | sending | sent | error
+        except RuntimeError as e: raise Refuse(str(e))
+
+
+# ------------------------------------------------------------------ commands
+def cmd_plan(a, buf=None):
+    c, mans, led = cfg(), manifests(), ledger(); live = os.environ.get("LIVE") == "1" and a.live
+    plan, skipped = make_plan(c, mans, led, only=a.only)
+    print(render_plan(c, mans, plan, skipped, live)); return 0
+
+
+def summary_text(plan):
+    by = {ch: sorted(p["id"] for p in plan if p["channel"] == ch) for ch in CHANNELS}
+    ig = by["instagram"]
+    return ("NOTHING TO POST" if not plan else f"VIDEOS {','.join(sorted({p['id'] for p in plan}))} | YouTube: {','.join(by['youtube']) or '-'} | TikTok: {','.join(by['tiktok']) or '-'} | "
+            + (f"INSTAGRAM (PUBLIC): {','.join(ig)}" if ig else "Instagram: none"))
+
+
+def cmd_summary(a, buf=None):
+    """One line for the approval step: which video ids go where, and which go to Instagram. Writes GITHUB_OUTPUT when run in Actions."""
+    plan, _ = make_plan(cfg(), manifests(), ledger(), only=a.only); line = summary_text(plan); print(line)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write(f"summary={line}\nig={','.join(instagram_ids(plan))}\ncount={len(plan)}\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f: f.write("### Approval summary\n\n" + line + "\n")
+    return 0
+
+
+def cmd_publish(a, buf=None):
+    c, mans, led = cfg(), manifests(), ledger()
+    live = os.environ.get("LIVE") == "1" and a.live
+    plan, skipped = make_plan(c, mans, led, only=a.only)
+    if not live:
+        print(render_plan(c, mans, plan, skipped, False)); print("Dry run: no post was created."); return 0
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule": raise Refuse("live posting is not allowed on a schedule trigger; run the workflow manually")
+    need = instagram_ids(plan)
+    if need and sorted(x for x in (a.confirm_instagram or "").split(",") if x) != need:
+        raise Refuse(f"Instagram posts are always public. To post {need} pass --confirm-instagram {','.join(need)} (the owner must confirm in chat first)")
+    b = c.get("buffer", {})
+    if not b.get("save_to_draft", True) and not b.get("live_test_passed"):
+        raise Refuse("real (non-draft) posts are locked until one draft-only live test succeeded: set buffer.live_test_passed=true after the owner confirms")
+    buf = buf or Buffer(c)
+    print(render_plan(c, mans, plan, skipped, True))
+    for p in plan:
+        m = mans[p["id"]]; ch = p["channel"]; chid = c["channels"][ch]["channelId"]
+        if not chid or chid == "UNSET": raise Refuse(f"channelId for {ch} is not set in config.json")
+        pid = buf.create_post(m, ch, public_url(c, m), chid)
+        led.append({"id": p["id"], "channel": ch, "day": today(), "buffer_post_id": pid, "status": "scheduled", "created": dt.datetime.now(NY).isoformat(timespec="seconds")})
+        save(LEDGER, led); print(f"  created {p['id']} -> {ch} (status scheduled)")
+    return 0
+
+
+def cmd_cleanup(a, buf=None):
+    """Ask Buffer about every unconfirmed post. A video leaves the pending set only when ALL its posts are `sent`."""
+    led = ledger(); c = cfg()
+    if not [e for e in led if e["status"] != "sent"]: print("nothing pending"); save(QDIR / "pending.json", []); return 0
+    buf = buf or Buffer(c)
+    for e in led:
+        if e["status"] == "sent": continue
+        st = buf.post_status(e["buffer_post_id"]); e["status"] = st if st in ("sent", "error", "sending", "scheduled", "draft", "needs_approval") else e["status"]
+    save(LEDGER, led); keep = pending_ids(led); save(QDIR / "pending.json", keep)
+    print("still hosted (not confirmed sent):", keep or "none"); return 0
+
+
+def cmd_stage(a, buf=None):
+    """Copy the videos that must be hosted into <out>/media/. Source files come from --media-dir (downloaded from the private release by `fetch`)."""
+    c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
+    new = [] if a.no_new else [p["id"] for p in plan]; ids = sorted(set(pending_ids(led)) | set(new)); out = Path(a.out) / "media"; shutil.rmtree(Path(a.out), ignore_errors=True); out.mkdir(parents=True)
+    for vid in ids:
+        m = mans[vid]; src = Path(a.media_dir) / m["asset"]
+        if not src.exists(): raise Refuse(f"{vid}: {m['asset']} not found in the release assets")
+        if src.stat().st_size != m["size"] or sha256(src) != m["sha256"]: raise Refuse(f"{vid}: file does not match the approved manifest (size/sha256)")
+        shutil.copy2(src, out / m["asset"])
+    (Path(a.out) / "index.html").write_text("<!doctype html><title>media</title>")
+    print("staged:", ids or "none"); return 0
+
+
+def cmd_verify_urls(a, buf=None):
+    c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *x, **k): return None
+    op = urllib.request.build_opener(NoRedirect)
+    for vid in sorted({p["id"] for p in plan}):
+        m = mans[vid]; u = public_url(c, m)
+        try:
+            with op.open(urllib.request.Request(u, headers={"Range": "bytes=0-0"}), timeout=60) as r:
+                ct = r.headers.get("Content-Type", ""); total = (r.headers.get("Content-Range", "") or "").split("/")[-1]
+                if r.status not in (200, 206) or not ct.startswith("video/") or (total.isdigit() and int(total) != m["size"]): raise Refuse(f"{vid}: URL answered {r.status} {ct} size {total}")
+        except urllib.error.HTTPError as e: raise Refuse(f"{vid}: URL is not a direct public file (HTTP {e.code}; redirects are not allowed)")
+        print("ok direct public URL:", u)
+    return 0
+
+
+def cmd_fetch(a, buf=None):
+    """Download the approved video files from the (draft) release `release_tag` using the workflow's GITHUB_TOKEN. Nothing is stored in git."""
+    c = cfg(); tok = os.environ.get("GITHUB_TOKEN"); repo = os.environ.get("GITHUB_REPOSITORY")
+    if not tok or not repo: raise Refuse("fetch runs inside GitHub Actions (GITHUB_TOKEN / GITHUB_REPOSITORY)")
+    def api(path, accept="application/vnd.github+json", raw=False):
+        r = urllib.request.urlopen(urllib.request.Request("https://api.github.com" + path, headers={"Authorization": "Bearer " + tok, "Accept": accept}), timeout=120)
+        return r if raw else json.load(r)
+    rel = next((r for r in api(f"/repos/{repo}/releases?per_page=100") if r["name"] == c["release_name"] or r["tag_name"] == c["release_name"]), None)
+    if not rel: raise Refuse(f"release '{c['release_name']}' not found (drafts need contents: write)")
+    Path(a.out).mkdir(parents=True, exist_ok=True); want = {m["asset"] for m in manifests().values()}
+    for asset in rel["assets"]:
+        if asset["name"] not in want: continue
+        with api(f"/repos/{repo}/releases/assets/{asset['id']}", "application/octet-stream", raw=True) as r, open(Path(a.out) / asset["name"], "wb") as f: shutil.copyfileobj(r, f)
+        print("downloaded", asset["name"])
+    return 0
+
+
+def tracked_videos():
+    try: files = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).split("\n")
+    except Exception: return []
+    return [f for f in files if f.lower().endswith(VIDEO_EXT)]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
+    sp.add_parser("prepare").add_argument("id", nargs="+")
+    for n in ("plan", "summary", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+        p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
+        p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "prepare":
+            for vid in a.id:
+                m = prepare(vid); print(f"manifest written. Upload videos/{vid}/final.mp4 to the private release as '{m['asset']}'. sha256 {m['sha256'][:12]}")
+            return 0
+        if a.cmd == "summary": return cmd_summary(a)
+        if a.cmd == "check-git":
+            bad = tracked_videos()
+            if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
+            print("ok: no video files in git"); return 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+    except Refuse as e:
+        print("REFUSED:", e, file=sys.stderr); return 2
+
+
+if __name__ == "__main__": sys.exit(main())

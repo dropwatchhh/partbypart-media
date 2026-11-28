@@ -1,0 +1,28 @@
+{
+ "pages_base_url": "https://dropwatchhh.github.io/partbypart-media",
+ "release_name": "approved-media",
+ "max_per_channel_per_day": 4,
+ "channels": {
+  "youtube": {
+   "enabled": true,
+   "channelId": "UNSET"
+  },
+  "tiktok": {
+   "enabled": false,
+   "channelId": "UNSET"
+  },
+  "instagram": {
+   "enabled": false,
+   "channelId": "UNSET"
+  }
+ },
+ "buffer": {
+  "endpoint": "https://api.buffer.com",
+  "schema_verified": false,
+  "mode": "addToQueue",
+  "save_to_draft": true,
+  "ai_generated_flag": true,
+  "youtube_category_id": "28",
+  "live_test_passed": false
+ }
+}
