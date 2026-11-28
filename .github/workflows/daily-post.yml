@@ -124,6 +124,8 @@ jobs:
     outputs: { count: "${{ steps.p.outputs.count }}" }
     steps:
       - uses: actions/checkout@v4
+      - env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: $PY pack-verify               # a ZIP pack is only trusted after every member's size and sha256 were checked once
       - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
         run: $PY status                    # read-only: refresh posts, confirm 001, record links/errors
       - id: p
@@ -133,7 +135,7 @@ jobs:
       - if: always()
         run: |
           git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
-          git add -A queue/daily-post/ledger.json queue/daily-post/confirmed.json queue/daily-post/stock.json queue/daily-post/auto_plan.json queue/daily-post/alerts.md
+          git add -A queue/daily-post/ledger.json queue/daily-post/confirmed.json queue/daily-post/stock.json queue/daily-post/auto_plan.json queue/daily-post/alerts.md queue/daily-post/packs.json
           git diff --cached --quiet || { git commit -m "daily-post status"; git pull --rebase -q || true; git push; }
   auto-stage:
     needs: auto-plan

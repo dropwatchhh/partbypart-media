@@ -15,7 +15,7 @@ Safety rules enforced IN CODE (not just in the docs):
 
 Commands:  prepare <id> | plan | fetch | stage | verify-urls | publish | cleanup
 """
-import argparse, datetime as dt, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.parse, urllib.request
+import argparse, datetime as dt, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -327,6 +327,87 @@ def auto_plan(c, mans, led, assets, now, confirmed):
     return items, notes, days, ready
 
 
+PACKS = QDIR / "packs.json"
+
+
+def pack_members(packs, assets):
+    """{member file name: size} of videos available through ZIP packs that are present in the release with the registered size AND were verified (test rule)."""
+    out = {}
+    for name, p in (packs or {}).items():
+        if assets and assets.get(name) == p["size"] and p.get("verified") is True: out.update(p["members"])
+    return out
+
+
+def merged_assets(assets, packs):
+    if assets is None: return None
+    m = dict(assets)
+    for fname, meta in pack_members(packs, assets).items(): m.setdefault(fname, meta["size"])
+    return m
+
+
+def find_pack(packs, fname):
+    return next((n for n, p in (packs or {}).items() if fname in p["members"]), None)
+
+
+def extract_member(zpath, member, out):
+    with zipfile.ZipFile(zpath) as z:
+        info = z.getinfo(member); dst = Path(out) / Path(member).name
+        with z.open(info) as src, open(dst, "wb") as f: shutil.copyfileobj(src, f)
+    return dst
+
+
+def build_pack(name, ids, out_dir):
+    """Local: store the final.mp4 of each id in <out_dir>/<name> (ZIP_STORED: videos do not compress) and register it. Never re-encodes a file."""
+    mans = manifests(); packs = load(PACKS, {}); members = {}; zp = Path(out_dir) / name
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
+        for vid in ids:
+            m = mans[vid]; src = ROOT / "videos" / vid / "final.mp4"
+            if sha256(src) != m["sha256"]: raise Refuse(f"{vid}: final.mp4 does not match its manifest")
+            z.write(src, m["asset"]); members[m["asset"]] = {"size": m["size"], "sha256": m["sha256"]}
+    packs[name] = {"size": zp.stat().st_size, "sha256": sha256(zp), "members": members, "verify": True, "verified": None}
+    save(PACKS, packs); return zp
+
+
+def cmd_pack(a, buf=None):
+    ids = a.only or []; name = a.out or "pack.zip"
+    if not ids: raise Refuse("usage: pack --out <pack-name.zip> --media-dir <dir> --only <video ids...>")
+    zp = build_pack(name, ids, a.media_dir or "."); print(f"{zp}  {zp.stat().st_size} bytes  members: {len(ids)}  sha256 {sha256(zp)[:12]}"); return 0
+
+
+def cmd_pack_verify(a, buf=None):
+    """In Actions: for each registered pack that is in the release but not verified, download it, extract every member and check sizes and sha256."""
+    c = cfg(); packs = load(PACKS, {}); assets = release_assets(c) or {}; changed = False
+    for name, p in packs.items():
+        if p.get("verified") is not None or assets.get(name) != p["size"]: continue
+        tmp = Path("pack_tmp"); tmp.mkdir(exist_ok=True); ok = True
+        try:
+            zl = download_asset(c, name, tmp / name)
+            for member, meta in p["members"].items():
+                dst = extract_member(zl, member, tmp)
+                if dst.stat().st_size != meta["size"] or sha256(dst) != meta["sha256"]: ok = False; print("MISMATCH", member)
+                dst.unlink()
+        except Exception as e: ok = False; print("pack verify failed:", type(e).__name__)
+        p["verified"] = ok; p["verified_at"] = dt.datetime.now(NY).isoformat(timespec="minutes"); changed = True
+        print(f"pack {name}: {'VERIFIED' if ok else 'FAILED'} ({len(p['members'])} members)")
+        if not ok: alert(f"Pack {name} FAILED verification; its videos will not be used.")
+        shutil.rmtree(tmp, ignore_errors=True)
+    if changed: save(PACKS, packs)
+    return 0
+
+
+def _gh(path, accept="application/vnd.github+json", raw=False):
+    tok, repo = os.environ["GITHUB_TOKEN"], os.environ["GITHUB_REPOSITORY"]
+    r = urllib.request.urlopen(urllib.request.Request("https://api.github.com" + path.replace("{repo}", repo), headers={"Authorization": "Bearer " + tok, "Accept": accept}), timeout=300)
+    return r if raw else json.load(r)
+
+
+def download_asset(c, name, dst):
+    rels = _gh("/repos/{repo}/releases?per_page=100"); rel = next((r for r in rels if r["name"] == c["release_name"] or r["tag_name"] == c["release_name"]), None)
+    asset = next(x for x in rel["assets"] if x["name"] == name); Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    with _gh(f"/repos/{{repo}}/releases/assets/{asset['id']}", "application/octet-stream", raw=True) as r, open(dst, "wb") as f: shutil.copyfileobj(r, f)
+    return dst
+
+
 def release_assets(c):
     """{asset name: size} of the private draft release. Needs GITHUB_TOKEN with contents: write (drafts are only listed to tokens with push access)."""
     tok, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
@@ -374,7 +455,7 @@ def cmd_status(a, buf=None):
 def cmd_auto_plan(a, buf=None):
     c, mans, led = cfg(), manifests(), ledger(); A = c.get("auto", {})
     if not A.get("enabled") or not A.get("owner_approval"): print("auto posting is not enabled (config.auto.enabled / owner_approval)"); save(QDIR / "auto_plan.json", []); _out(count=0); return 0
-    assets = release_assets(c); conf = load(QDIR / "confirmed.json", {}); now = dt.datetime.now(dt.timezone.utc)
+    assets = merged_assets(release_assets(c), load(PACKS, {})); conf = load(QDIR / "confirmed.json", {}); now = dt.datetime.now(dt.timezone.utc)
     items, notes, days, ready = auto_plan(c, mans, led, assets, now, conf)
     save(QDIR / "auto_plan.json", items); save(QDIR / "stock.json", {"release_assets": sorted((assets or {}).keys()), "ready": ready, "days_ready": days})
     for n in notes: print("NOTE", n)
@@ -494,10 +575,18 @@ def cmd_fetch(a, buf=None):
     Path(a.out).mkdir(parents=True, exist_ok=True); mans = manifests(); led = ledger()
     plan = load(QDIR / "auto_plan.json", []) if a.auto else make_plan(c, mans, led, only=a.only)[0]
     want = {mans[v]["asset"] for v in set(pending_ids(led)) | {p["id"] for p in plan} if v in mans}       # only what must be hosted now
-    for asset in rel["assets"]:
-        if asset["name"] not in want: continue
-        with api(f"/repos/{repo}/releases/assets/{asset['id']}", "application/octet-stream", raw=True) as r, open(Path(a.out) / asset["name"], "wb") as f: shutil.copyfileobj(r, f)
-        print("downloaded", asset["name"])
+    packs = load(PACKS, {}); have = {x["name"]: x for x in rel["assets"]}; got = set()
+    for fname in sorted(want):
+        if fname in have:
+            with api(f"/repos/{repo}/releases/assets/{have[fname]['id']}", "application/octet-stream", raw=True) as r, open(Path(a.out) / fname, "wb") as f: shutil.copyfileobj(r, f)
+            print("downloaded", fname); got.add(fname); continue
+        pk = find_pack(packs, fname)
+        if pk and pk in have and packs[pk].get("verified") is True:
+            zp = Path(a.out) / "_packs" / pk
+            if not zp.exists():
+                zp.parent.mkdir(parents=True, exist_ok=True)
+                with api(f"/repos/{repo}/releases/assets/{have[pk]['id']}", "application/octet-stream", raw=True) as r, open(zp, "wb") as f: shutil.copyfileobj(r, f)
+            extract_member(zp, fname, a.out); print("extracted", fname, "from", pk); got.add(fname)
     return 0
 
 
@@ -510,7 +599,7 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "preview", "channels", "flag", "status", "auto-plan", "auto-publish", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "channels", "flag", "status", "auto-plan", "auto-publish", "pack", "pack-verify", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
         p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan"); p.add_argument("--reason"); p.add_argument("--auto", action="store_true")
     a = ap.parse_args(argv)
@@ -525,7 +614,7 @@ def main(argv=None):
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "status": cmd_status, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "status": cmd_status, "pack": cmd_pack, "pack-verify": cmd_pack_verify, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 

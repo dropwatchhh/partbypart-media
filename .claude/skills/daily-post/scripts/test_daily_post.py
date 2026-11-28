@@ -256,6 +256,25 @@ class AutoPlanTests(unittest.TestCase):
         c["auto"]["enabled"] = False; D.save(D.CONFIG, c); D.save(D.LEDGER, [])
         with self.assertRaises(D.Refuse): D.cmd_auto_publish(None, PublishSafety.FakeBuf())
 
+class PackTests(unittest.TestCase):
+    def test_pack_members_need_presence_size_and_verification(self):
+        packs = {"p.zip": {"size": 100, "members": {"002.mp4": {"size": 10, "sha256": "a"}}, "verified": None}}
+        self.assertEqual(D.merged_assets({"p.zip": 100}, packs), {"p.zip": 100})                      # not verified yet: members unusable
+        packs["p.zip"]["verified"] = True
+        self.assertEqual(D.merged_assets({"p.zip": 100}, packs)["002.mp4"], 10)
+        self.assertNotIn("002.mp4", D.merged_assets({"p.zip": 99}, packs))                            # wrong size: pack ignored
+        self.assertNotIn("002.mp4", D.merged_assets({}, packs))
+    def test_build_extract_roundtrip_is_byte_identical(self):
+        vd = Path(D.ROOT) / "videos" / "009-x"; vd.mkdir(parents=True, exist_ok=True); data = os.urandom(5000); (vd / "final.mp4").write_bytes(data)
+        m = mani("009-x"); m["asset"] = "009-x.mp4"; m["sha256"] = D.sha256(vd / "final.mp4"); m["size"] = len(data); D.save(D.MANI / "009-x.json", m); D.save(D.PACKS, {})
+        out = Path(tmp) / "packout"; out.mkdir(exist_ok=True); zp = D.build_pack("pack-t.zip", ["009-x"], out)
+        got = D.extract_member(zp, "009-x.mp4", out / "ex") if (out / "ex").mkdir(exist_ok=True) is None else None
+        self.assertEqual(got.read_bytes(), data); self.assertEqual(D.load(D.PACKS)["pack-t.zip"]["members"]["009-x.mp4"]["sha256"], m["sha256"])
+        self.assertEqual(D.find_pack(D.load(D.PACKS), "009-x.mp4"), "pack-t.zip")
+    def test_build_pack_refuses_a_changed_file(self):
+        D.save(D.MANI / "009-x.json", {**mani("009-x"), "asset": "009-x.mp4", "sha256": "0" * 64})
+        with self.assertRaises(D.Refuse): D.build_pack("p2.zip", ["009-x"], Path(tmp))
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)

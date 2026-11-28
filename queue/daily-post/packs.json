@@ -1,0 +1,22 @@
+{
+ "pack-test.zip": {
+  "size": 51411183,
+  "sha256": "1cefaf7d80c010c167b7a10ebbdad7a2bd905f321760aa1e3e6a845987129c96",
+  "members": {
+   "014-led-secretly-blue.mp4": {
+    "size": 16909911,
+    "sha256": "9d7f97f3cab1189d6f3c1e293100dbb8460191d166a4dfa2e96139e8cabca1c6"
+   },
+   "015-thermos-vacuum.mp4": {
+    "size": 18384522,
+    "sha256": "548bf44dbf32d8b8700a613d18655f25fdce2f34f567f34a6c2ecbbd2467436a"
+   },
+   "016-elevator-brake.mp4": {
+    "size": 16116362,
+    "sha256": "497cb694f2b64f8d3937e59e6f14a421c1cb9e7ea575e8be98552967d5ae3ce3"
+   }
+  },
+  "verify": true,
+  "verified": null
+ }
+}
