@@ -32,7 +32,6 @@
   "live_test_passed": false,
   "organization_id": "6b0a4e91d7162123556ae47c"
  },
- "hold_from": 16,
  "auto": {
   "enabled": true,
   "owner_approval": "2026-11-28: owner standing approval for scheduled live posting, 12:00/15:00/18:00 America/New_York, YouTube + TikTok, from video 002 in number order, QA-gated, each platform only after its 001 post is confirmed",

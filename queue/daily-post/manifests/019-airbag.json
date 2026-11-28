@@ -1,0 +1,22 @@
+{
+ "id": "019-airbag",
+ "approved_on": "2026-11-28",
+ "asset": "019-airbag.mp4",
+ "sha256": "ae2619190d67737fb4118f37673c54e78f3b88f410b63c9864e8133901b2b360",
+ "size": 18190502,
+ "duration_s": 74.16,
+ "cover_offset_ms": 45000,
+ "title": "An Airbag Is a Controlled Explosion",
+ "caption": "Crash sensors tell a control unit how hard you hit. It fires a tiny electric match, a solid propellant makes nitrogen gas, and the bag bursts open in milliseconds. Then vent holes let the gas out as you hit it, spreading your stop over more time. The white cloud? Mostly cornstarch or talc.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#airbag #cars #howitworks #safety #science",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "ae2619190d67737fb4118f37673c54e78f3b88f410b63c9864e8133901b2b360",
+  "checked_at": "2026-11-28T15:58:10",
+  "checks": 18
+ }
+}
