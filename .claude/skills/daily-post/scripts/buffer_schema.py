@@ -33,6 +33,16 @@ query Find($org: OrganizationId!, $ids: [ChannelId!]!) {
   }
 }"""
 
+CHANNELS = """
+query Channels {
+  account { organizations { id name } }
+}"""
+
+CHANNELS_OF = """
+query ChannelsOf($org: OrganizationId!) {
+  channels(input: { organizationId: $org }) { id name displayName service type isQueuePaused hasActiveMemberDevice }
+}"""
+
 DAILY_LIMIT = """
 query Limits($ids: [ChannelId!]!) {
   dailyPostingLimits(input: { channelIds: $ids }) { channelId isAtLimit scheduled }
@@ -86,3 +96,10 @@ def find_post(client, channel_id, caption, url):
         n = e["node"]
         if n["text"].strip() == caption.strip(): return n
     return None
+
+
+def list_channels(client):
+    """Read-only. Returns [(org_id, org_name, [channel dicts])]. Prints nothing secret."""
+    orgs = _data(client.call(CHANNELS, {}))["account"]["organizations"]; out = []
+    for o in orgs: out.append((o["id"], o["name"], _data(client.call(CHANNELS_OF, {"org": o["id"]}))["channels"]))
+    return out

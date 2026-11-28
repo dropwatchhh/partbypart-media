@@ -6,7 +6,7 @@ name: daily-post
 on:
   workflow_dispatch:
     inputs:
-      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile] }
+      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile, channels] }
       approved_plan:      { description: "PLAN HASH the owner approved in chat (live runs post exactly that batch, nothing else)", default: "" }
       live:               { description: "true = really post (default false = dry run)", default: "false" }
   # schedule: OFF. Owner rule: do not schedule cleanup until one manual cleanup run has worked. Even then it may only run cleanup.
@@ -70,6 +70,14 @@ jobs:
         run: |
           git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
           git add queue/daily-post/ledger.json; git diff --cached --quiet || { git commit -m "daily-post ledger"; git pull --rebase -q || true; git push; }
+  channels:
+    if: inputs.action == 'channels'
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+        run: $PY channels                  # read-only: ids, names, services, types. Never posts.
   reconcile:
     if: inputs.action == 'reconcile'
     runs-on: ubuntu-latest

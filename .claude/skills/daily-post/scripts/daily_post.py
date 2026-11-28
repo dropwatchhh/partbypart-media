@@ -158,9 +158,9 @@ class SchemaUnverified(Refuse): pass
 class Buffer:
     """Thin client. The GraphQL documents live in buffer_schema.py and MUST be filled in from Buffer's official docs
     (developers.buffer.com) and tested before schema_verified is set to true. Until then every call refuses."""
-    def __init__(self, c, transport=None):
+    def __init__(self, c, transport=None, read_only=False):
         self.c = c; self.transport = transport
-        if not c.get("buffer", {}).get("schema_verified"): raise SchemaUnverified("buffer.schema_verified is false: the Buffer GraphQL documents are not verified yet")
+        if not read_only and not c.get("buffer", {}).get("schema_verified"): raise SchemaUnverified("buffer.schema_verified is false: the Buffer GraphQL documents are not verified yet")
         import buffer_schema as S; self.S = S
 
     def _key(self):
@@ -239,6 +239,23 @@ def cmd_publish(a, buf=None):
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  FAILED {p['id']} -> {ch}: {e}"); continue
         except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  UNKNOWN {p['id']} -> {ch}: {e}. Not retried."); return 3
         entry["buffer_post_id"] = pid; entry["status"] = "scheduled"; save(LEDGER, led); print(f"  created {p['id']} -> {ch} (Buffer post {pid})")
+    return 0
+
+
+def cmd_channels(a, buf=None):
+    """Read-only: list organizations and channels (id, name, service, type) and say whether each can publish automatically. Never posts."""
+    buf = buf or Buffer(cfg(), read_only=True); lines = []
+    try: res = buf.S.list_channels(buf)
+    except RuntimeError as e: raise Refuse(str(e))
+    for oid, oname, chans in res:
+        lines.append(f"ORG {oid}  {oname}")
+        for ch in chans:
+            svc, typ = ch.get("service"), ch.get("type")
+            auto = "REMINDER ONLY (personal Instagram profile: switch to a Creator/Business account)" if (svc == "instagram" and typ == "profile") else "automatic publishing possible"
+            lines.append(f"  {svc:10} id={ch['id']}  name={ch.get('displayName') or ch.get('name')}  type={typ}  mobile-app-device={ch.get('hasActiveMemberDevice')}  -> {auto}")
+    print("\n".join(lines))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f: f.write("### Buffer channels (ids are not secret)\n```\n" + "\n".join(lines) + "\n```\n")
     return 0
 
 
@@ -321,7 +338,7 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "preview", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "channels", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
         p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan")
     a = ap.parse_args(argv)
@@ -336,7 +353,7 @@ def main(argv=None):
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 

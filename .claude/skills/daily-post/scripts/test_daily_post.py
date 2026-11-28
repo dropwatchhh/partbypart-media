@@ -153,6 +153,16 @@ class HoldTest(unittest.TestCase):
         plan, sk = D.make_plan(c, {"015-x": mani("015-x"), "016-x": mani("016-x")}, [])
         self.assertEqual({p["id"] for p in plan}, {"015-x"}); self.assertTrue(any("HELD" in s[2] for s in sk))
 
+class ChannelsTest(unittest.TestCase):
+    def test_lists_and_flags_personal_instagram(self):
+        def tr(doc, v):
+            if "organizations" in doc: return {"data": {"account": {"organizations": [{"id": "O1", "name": "Me"}]}}}
+            return {"data": {"channels": [{"id": "c1", "name": "x", "displayName": "My IG", "service": "instagram", "type": "profile", "hasActiveMemberDevice": False},
+                                          {"id": "c2", "name": "yt", "service": "youtube", "type": "channel", "hasActiveMemberDevice": False}]}}
+        b = D.Buffer({"buffer": {"schema_verified": True}}, tr); out = io.StringIO()
+        with contextlib.redirect_stdout(out): self.assertEqual(D.cmd_channels(None, b), 0)
+        self.assertIn("REMINDER ONLY", out.getvalue()); self.assertIn("automatic publishing possible", out.getvalue())
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)
