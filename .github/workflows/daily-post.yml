@@ -37,7 +37,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.live == 'true' && needs.plan.outputs.count != '0'
     runs-on: ubuntu-latest
-    permissions: { contents: read }       # TO VERIFY with a dry run: if draft releases are not listed with read, change to write (see SKILL.md)
+    permissions: { contents: write }      # needed ONLY to LIST the private draft release: GitHub shows drafts to tokens with push access (run #6 failed with read). This job never commits.
     steps:
       - uses: actions/checkout@v4
       - env: { GITHUB_TOKEN: "${{ github.token }}" }

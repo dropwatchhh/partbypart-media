@@ -176,6 +176,32 @@ class GateTests(unittest.TestCase):
         self.assertTrue(D.cfg()["channels"]["tiktok"]["paused"]); self.assertEqual(D.ledger()[0]["status"], "flagged")
         plan, sk = D.make_plan(D.cfg(), {"003": mani("003")}, []); self.assertNotIn("tiktok", {p["channel"] for p in plan})
 
+class WorkflowPermissionTests(unittest.TestCase):
+    """Run #6 failed because the job that reads the DRAFT release had contents: read. Pin the permissions of every job."""
+    def setUp(self):
+        try: import yaml
+        except ImportError: self.skipTest("PyYAML not installed")
+        wf = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "daily-post.yml"
+        if not wf.exists(): self.skipTest("workflow not found")
+        self.jobs = yaml.safe_load(wf.read_text())["jobs"]
+    def steps_text(self, job): return "\n".join(str(s.get("run", "")) for s in job.get("steps", []))
+    def test_jobs_that_fetch_the_draft_release_have_contents_write(self):
+        fetchers = [n for n, j in self.jobs.items() if "$PY fetch" in self.steps_text(j)]
+        self.assertEqual(sorted(fetchers), ["cleanup-check", "stage"])                    # every job that reads the draft release
+        for n in fetchers: self.assertEqual(self.jobs[n]["permissions"].get("contents"), "write", n)
+    def test_contents_write_only_where_needed(self):
+        allowed = {"stage": "reads the draft release", "publish": "pushes the ledger", "reconcile": "pushes the ledger", "cleanup-check": "reads the draft release and pushes the ledger"}
+        for n, j in self.jobs.items():
+            if j.get("permissions", {}).get("contents") == "write": self.assertIn(n, allowed, f"{n} must not have contents: write")
+    def test_other_permissions_stay_minimal(self):
+        for n in ("deploy", "cleanup-deploy"): self.assertEqual(self.jobs[n]["permissions"], {"pages": "write", "id-token": "write"})
+        for n in ("plan", "channels"): self.assertEqual(self.jobs[n]["permissions"], {"contents": "read"})
+        self.assertEqual(self.jobs["stage"]["permissions"], {"contents": "write"})        # nothing else (no pages, no id-token)
+    def test_workflow_cannot_be_triggered_by_a_push(self):
+        import yaml
+        wf = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "daily-post.yml"; on = yaml.safe_load(wf.read_text()).get("on") or yaml.safe_load(wf.read_text()).get(True)
+        self.assertEqual(list(on), ["workflow_dispatch"])
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)
