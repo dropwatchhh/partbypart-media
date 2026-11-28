@@ -21,7 +21,7 @@ POST_DETAIL = """
 query PostDetail($id: PostId!) {
   post(input: { id: $id }) {
     __typename
-    ... on PostSuccess { post { id status sentAt dueAt externalLink error { message }
+    ... on PostSuccess { post { id status text sentAt dueAt externalLink error { message }
       metadata { ... on YoutubePostMetadata { privacy isAiGenerated } ... on TiktokPostMetadata { isAiGenerated } } } }
     ... on ChannelReconnectRequired { message channelId }
   }
@@ -63,7 +63,7 @@ YOUTUBE_CATEGORY_SCIENCE_TECH = "28"      # from the CreatePost docs' YouTube ca
 
 def build_input(cfg, manifest, channel, url, channel_id):
     b = cfg["buffer"]; ai = bool(b.get("ai_generated_flag", True))
-    inp = {"text": manifest["caption"], "channelId": channel_id, "schedulingType": "automatic", "mode": b.get("mode", "addToQueue"),
+    inp = {"text": (manifest.get("captions") or {}).get(channel) or manifest["caption"], "channelId": channel_id, "schedulingType": "automatic", "mode": b.get("mode", "addToQueue"),
            "assets": [{"video": {"url": url, "metadata": {"thumbnailOffset": int(manifest["cover_offset_ms"])}}}]}
     if b.get("save_to_draft", False): inp["saveToDraft"] = True         # only for explicit draft tests
     if manifest.get("publish_at"): inp["mode"] = "customScheduled"; inp["dueAt"] = manifest["publish_at"]       # auto planner: exact slot, UTC ISO
@@ -121,5 +121,5 @@ def post_detail(client, post_id):
     out = _data(client.call(POST_DETAIL, {"id": post_id}))["post"]
     if out.get("__typename") != "PostSuccess": raise RuntimeError("cannot read post: " + str(out.get("message", out.get("__typename")))[:200])
     p = out["post"]; md = p.get("metadata") or {}
-    return {"status": p["status"], "sent_at": p.get("sentAt"), "due_at": p.get("dueAt"), "link": p.get("externalLink"), "error": (p.get("error") or {}).get("message"),
+    return {"status": p["status"], "sent_at": p.get("sentAt"), "due_at": p.get("dueAt"), "text": p.get("text"), "link": p.get("externalLink"), "error": (p.get("error") or {}).get("message"),
             "privacy": md.get("privacy"), "ai": md.get("isAiGenerated")}

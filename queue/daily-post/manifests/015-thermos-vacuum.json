@@ -7,7 +7,11 @@
  "duration_s": 71.07,
  "cover_offset_ms": 25000,
  "title": "Nothing Keeps Your Coffee Hot: How a Thermos Works",
- "caption": "A thermos is a bottle inside a bottle with the air pumped out of the gap. With almost no air, heat can barely conduct or flow across; silvered walls cut down radiation. Most heat that does escape leaks through the neck and opening.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#thermos #physics #howitworks #heat #science",
+ "captions": {
+  "youtube": "A thermos is a bottle inside a bottle with the air pumped out of the gap. With almost no air, heat can barely conduct or flow across; silvered walls cut down radiation. Most heat that does escape leaks through the neck and opening.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#thermos #howitworks #physics",
+  "tiktok": "A thermos is a bottle inside a bottle with the air pumped out of the gap. With almost no air, heat can barely conduct or flow across; silvered walls cut down radiation. Most heat that does escape leaks through the neck and opening.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#thermos #howitworks #physics #science #learnontiktok"
+ },
+ "caption": "A thermos is a bottle inside a bottle with the air pumped out of the gap. With almost no air, heat can barely conduct or flow across; silvered walls cut down radiation. Most heat that does escape leaks through the neck and opening.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#thermos #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "548bf44dbf32d8b8700a613d18655f25fdce2f34f567f34a6c2ecbbd2467436a",
-  "checked_at": "2026-11-28T15:47:41",
-  "checks": 17
+  "checked_at": "2026-11-28T16:35:31",
+  "checks": 24
  }
 }

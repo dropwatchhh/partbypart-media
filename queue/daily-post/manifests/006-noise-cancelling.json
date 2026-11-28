@@ -7,7 +7,11 @@
  "duration_s": 76.25,
  "cover_offset_ms": 37000,
  "title": "How Noise-Cancelling Headphones Erase Sound by Adding More Sound",
- "caption": "A mic hears the noise, a chip makes a flipped copy, and the speaker plays it so the two waves cancel out: destructive interference. It works best on steady, low sounds like engine rumble; the cushions block the high-pitched rest.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#headphones #physics #howitworks #sound #science",
+ "captions": {
+  "youtube": "A mic hears the noise, a chip makes a flipped copy, and the speaker plays it so the two waves cancel out: destructive interference. It works best on steady, low sounds like engine rumble; the cushions block the high-pitched rest.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#headphones #howitworks #physics",
+  "tiktok": "A mic hears the noise, a chip makes a flipped copy, and the speaker plays it so the two waves cancel out: destructive interference. It works best on steady, low sounds like engine rumble; the cushions block the high-pitched rest.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#headphones #howitworks #physics #science #learnontiktok"
+ },
+ "caption": "A mic hears the noise, a chip makes a flipped copy, and the speaker plays it so the two waves cancel out: destructive interference. It works best on steady, low sounds like engine rumble; the cushions block the high-pitched rest.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#headphones #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "a6847f7065d3271a2861f2a14976f87d6dbd45e93c6a6c8d7bd75f8ef4ff85fa",
-  "checked_at": "2026-11-28T15:44:22",
-  "checks": 17
+  "checked_at": "2026-11-28T16:30:35",
+  "checks": 24
  }
 }

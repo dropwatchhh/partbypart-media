@@ -1,0 +1,17 @@
+{
+ "as_of": "2026-11-28",
+ "refresh": "weekly: Claude re-checks the sources below, updates this file, then runs `daily_post.py captions` for every unposted video; the QA gate re-checks them",
+ "sources": [
+  "YouTube Help, 'Find playlists & videos using hashtags' (support.google.com/youtube/answer/6390658): hashtags in title/description are clickable; up to 3 from the description show above the watch-page title; more than 60 and YouTube ignores them all",
+  "TikTok Creative Center hashtag pages for #science and #education (public snapshots; they list related tags such as #learnontiktok, #stem, #edutok). A snapshot is not a ranking and varies by country.",
+  "Buffer API docs: TikTok video caption up to 2,200 characters; YouTube description up to 5,000 and may not contain < or >"
+ ],
+ "generic": ["howitworks"],
+ "categories": ["science", "physics", "chemistry", "biology", "engineering", "technology", "space", "electricity", "cars", "safety", "cooking", "health", "math"],
+ "stem": ["science", "physics", "chemistry", "biology", "engineering", "technology", "space", "electricity", "math"],
+ "educational_popular": ["learnontiktok", "stem"],
+ "banned": ["fyp", "foryou", "foryoupage", "viral", "trending", "xyzbca", "followme", "likeforlike", "views"],
+ "rules": "Only tags that describe the video. Popularity is evidence from public snapshots, never a promise of views.",
+ "youtube_count": 3,
+ "tiktok_max": 5
+}

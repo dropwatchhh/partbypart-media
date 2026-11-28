@@ -7,7 +7,11 @@
  "duration_s": 78.03,
  "cover_offset_ms": 40000,
  "title": "Your Toilet Flushes by Pulling, Not Pushing",
- "caption": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #physics #howitworks #plumbing #science",
+ "captions": {
+  "youtube": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics",
+  "tiktok": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics #science #learnontiktok"
+ },
+ "caption": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "01da03a95dc560e30300baa75b840fe77233ef3d6c165c204f3694acd832eee5",
-  "checked_at": "2026-11-28T15:46:50",
-  "checks": 17
+  "checked_at": "2026-11-28T16:34:40",
+  "checks": 24
  }
 }

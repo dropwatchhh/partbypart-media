@@ -275,6 +275,31 @@ class PackTests(unittest.TestCase):
         D.save(D.MANI / "009-x.json", {**mani("009-x"), "asset": "009-x.mp4", "sha256": "0" * 64})
         with self.assertRaises(D.Refuse): D.build_pack("p2.zip", ["009-x"], Path(tmp))
 
+class CaptionTests(unittest.TestCase):
+    POOL = {"generic": ["howitworks"], "categories": ["science", "physics", "chemistry", "engineering"], "stem": ["science", "physics", "chemistry", "engineering"], "educational_popular": ["learnontiktok", "stem"], "banned": ["fyp"], "youtube_count": 3, "tiktok_max": 5}
+    def test_youtube_exactly_three_tiktok_up_to_five_and_topic_first(self):
+        yt = D.pick_hashtags(["microwave", "howitworks", "science", "physics", "engineering"], self.POOL, "youtube"); tt = D.pick_hashtags(["microwave", "howitworks", "science", "physics", "engineering"], self.POOL, "tiktok")
+        self.assertEqual(yt, ["microwave", "howitworks", "science"]); self.assertEqual(len(tt), 5); self.assertEqual(tt[0], "microwave"); self.assertEqual(len(set(tt)), 5)
+    def test_non_stem_topic_gets_no_stem_tag(self):
+        tt = D.pick_hashtags(["cooking", "howitworks"], self.POOL, "tiktok"); self.assertNotIn("stem", tt)
+    def test_caption_text_ends_with_the_hashtag_line_and_has_ai_line(self):
+        cap = D.build_captions({"caption": "Body text.", "hashtags": ["airbag", "cars", "howitworks", "safety"]}, "AI narration: x", self.POOL)
+        for ch in ("youtube", "tiktok"): self.assertTrue(cap[ch]["text"].splitlines()[-1].startswith("#airbag")); self.assertIn("AI narration: x", cap[ch]["text"])
+    def test_the_text_sent_to_buffer_contains_the_hashtags_for_each_platform(self):
+        import buffer_schema as S
+        m = mani("001"); m["captions"] = {"youtube": "Body\n\nAI\n\n#a #b #c", "tiktok": "Body\n\nAI\n\n#a #b #c #d #e"}
+        for ch, n in (("youtube", 3), ("tiktok", 5)):
+            inp = S.build_input({"buffer": {}}, m, ch, "https://u/x.mp4", "c1"); self.assertEqual(len([w for w in inp["text"].split() if w.startswith("#")]), n)
+        self.assertNotEqual(D.plan_hash(C, {"001": m}, [{"id": "001", "channel": "youtube"}]), D.plan_hash(C, {"001": {**m, "captions": {**m["captions"], "youtube": "x"}}}, [{"id": "001", "channel": "youtube"}]))
+    def test_status_flags_a_buffer_text_that_lost_its_hashtags(self):
+        m = mani("001"); m["captions"] = {"youtube": "Body #a #b #c"}; D.save(D.MANI / "001.json", m); D.save(D.CONFIG, C)
+        D.save(D.LEDGER, [{"id": "001", "channel": "youtube", "day": D.today(), "status": "scheduled", "buffer_post_id": "P", "text_sha": D.hashlib.sha256(b"Body #a #b #c").hexdigest()[:16]}])
+        class FB:
+            class S:
+                @staticmethod
+                def post_detail(b, i): return {"status": "sent", "text": "Body", "link": None}
+        D.cmd_status(None, FB()); e = D.ledger()[0]; self.assertFalse(e["text_ok"]); self.assertEqual(e["hashtags_in_buffer"], 0)
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)

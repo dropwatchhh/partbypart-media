@@ -7,7 +7,11 @@
  "duration_s": 75.7,
  "cover_offset_ms": 30000,
  "title": "How an Induction Stove Heats the Pan, Not Itself",
- "caption": "Under the glass, a copper coil carries an alternating current at about 25 to 50 kilohertz. Its changing magnetic field induces swirling eddy currents in the pan's base, and the metal's resistance turns them into heat. That's why the pan usually needs to be magnetic.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#induction #physics #howitworks #cooking #science",
+ "captions": {
+  "youtube": "Under the glass, a copper coil carries an alternating current at about 25 to 50 kilohertz. Its changing magnetic field induces swirling eddy currents in the pan's base, and the metal's resistance turns them into heat. That's why the pan usually needs to be magnetic.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#induction #howitworks #physics",
+  "tiktok": "Under the glass, a copper coil carries an alternating current at about 25 to 50 kilohertz. Its changing magnetic field induces swirling eddy currents in the pan's base, and the metal's resistance turns them into heat. That's why the pan usually needs to be magnetic.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#induction #howitworks #physics #cooking #learnontiktok"
+ },
+ "caption": "Under the glass, a copper coil carries an alternating current at about 25 to 50 kilohertz. Its changing magnetic field induces swirling eddy currents in the pan's base, and the metal's resistance turns them into heat. That's why the pan usually needs to be magnetic.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#induction #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "5a742204b7699cebcb8d8963fae948f7ad465ca315c9e85d1d1578c9747991c6",
-  "checked_at": "2026-11-28T15:45:03",
-  "checks": 17
+  "checked_at": "2026-11-28T16:31:36",
+  "checks": 24
  }
 }

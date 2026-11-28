@@ -7,7 +7,11 @@
  "duration_s": 71.77,
  "cover_offset_ms": 35000,
  "title": "Your Fridge Never Makes Cold: It Moves Heat Into Your Kitchen",
- "caption": "A fridge is an insulated box with a heat pump. The refrigerant is squeezed hot by the compressor, dumps heat into your kitchen through the coil on the back, flash-boils cold after the expansion valve, and soaks up the heat from your food inside.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#fridge #physics #howitworks #thermodynamics #science",
+ "captions": {
+  "youtube": "A fridge is an insulated box with a heat pump. The refrigerant is squeezed hot by the compressor, dumps heat into your kitchen through the coil on the back, flash-boils cold after the expansion valve, and soaks up the heat from your food inside.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#fridge #howitworks #physics",
+  "tiktok": "A fridge is an insulated box with a heat pump. The refrigerant is squeezed hot by the compressor, dumps heat into your kitchen through the coil on the back, flash-boils cold after the expansion valve, and soaks up the heat from your food inside.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#fridge #howitworks #physics #science #learnontiktok"
+ },
+ "caption": "A fridge is an insulated box with a heat pump. The refrigerant is squeezed hot by the compressor, dumps heat into your kitchen through the coil on the back, flash-boils cold after the expansion valve, and soaks up the heat from your food inside.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#fridge #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "a5564822fbf519317c6e2f200150bf2de1fd31043f0f7dff7b0d3edf492770df",
-  "checked_at": "2026-11-28T15:46:07",
-  "checks": 17
+  "checked_at": "2026-11-28T16:33:29",
+  "checks": 24
  }
 }

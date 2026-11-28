@@ -7,7 +7,11 @@
  "duration_s": 78.39,
  "cover_offset_ms": 33000,
  "title": "Your Touchscreen Feels Electricity, Not Pressure",
- "caption": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #phone #physics #howitworks #technology",
+ "captions": {
+  "youtube": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics",
+  "tiktok": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics #technology #learnontiktok"
+ },
+ "caption": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics",
  "channels": [
   "youtube",
   "tiktok",
@@ -16,7 +20,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "3975ae91861675ca09ab540c59e1b323388a8defda336a2481ee088004729e70",
-  "checked_at": "2026-11-28T15:45:47",
-  "checks": 17
+  "checked_at": "2026-11-28T16:32:52",
+  "checks": 24
  }
 }

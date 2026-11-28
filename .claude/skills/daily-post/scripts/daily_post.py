@@ -55,6 +55,38 @@ def manifests():
     return out
 
 
+HASHTAG_POOL = QDIR / "hashtag_pool.json"
+
+
+def pick_hashtags(post_tags, pool, channel):
+    """Topic tag first, then howitworks, then categories that really describe the video; TikTok adds the educational tags only for STEM topics. No filler."""
+    tags = [t.lower().lstrip("#") for t in post_tags]; gen = set(pool["generic"]); cats = [t for t in tags if t in pool["categories"]]
+    topic = next((t for t in tags if t not in gen and t not in pool["categories"]), None)
+    base = [t for t in [topic, "howitworks", cats[0] if cats else None] if t]
+    if channel == "youtube": out = base + [c for c in cats[1:]]; return list(dict.fromkeys(out))[: pool["youtube_count"]]
+    stem = bool(set(cats) & set(pool["stem"]))
+    out = base + cats[1:2] + [t for t in pool["educational_popular"] if stem or t == "learnontiktok"]
+    return list(dict.fromkeys(out))[: pool["tiktok_max"]]
+
+
+def build_captions(post, ai_line, pool):
+    body = post["caption"].split("\n\n#")[0].split("\n\nAI narration")[0].strip()
+    out = {}
+    for ch in ("youtube", "tiktok"):
+        tags = pick_hashtags(post["hashtags"], pool, ch); out[ch] = {"tags": tags, "text": f"{body}\n\n{ai_line}\n\n" + " ".join("#" + t for t in tags)}
+    return out
+
+
+def cmd_captions(a, buf=None):
+    """python daily_post.py captions --only <video folder names...>: write per-platform captions (with hashtags) into publish/post.json."""
+    pool = load(HASHTAG_POOL); ai = load(ROOT / "channel.json", {}).get("ai_disclosure_line", "AI narration: the voiceover is synthetic.")
+    for vid in a.only or []:
+        pj = ROOT / "videos" / vid / "publish" / "post.json"; post = load(pj); cap = build_captions(post, ai, pool)
+        post["captions"] = {ch: v["text"] for ch, v in cap.items()}; post["hashtags_by_channel"] = {ch: v["tags"] for ch, v in cap.items()}; post["hashtag_pool_as_of"] = pool["as_of"]; save(pj, post)
+        print(f"== {vid}\n-- YouTube description:\n{cap['youtube']['text']}\n-- TikTok caption:\n{cap['tiktok']['text']}\n")
+    return 0
+
+
 def prepare(vid):
     """Local only. Build the manifest for an approved video. Refuses if it was not approved for posting."""
     vd = ROOT / "videos" / vid
@@ -74,7 +106,7 @@ def prepare(vid):
     ai = load(ROOT / "channel.json", {}).get("ai_disclosure_line", "AI narration: the voiceover is synthetic.")
     m = {"id": vid, "approved_on": (mark.read_text().strip().splitlines() or [today()])[0][:40], "asset": f"{vid}.mp4", "sha256": sha256(mp4), "size": mp4.stat().st_size,
          "duration_s": round(dur, 2), "cover_offset_ms": int(float(post.get("cover_time_s", 1)) * 1000), "title": post["title"][:100],
-         "caption": f'{post["caption"]}\n\n{ai}\n\n{tags}', "channels": list(CHANNELS),
+         "captions": post["captions"], "caption": post["captions"]["youtube"], "channels": list(CHANNELS),
          "qa": {"passed": True, "final_sha256": qa["final_sha256"], "checked_at": qa["checked_at"], "checks": len(qa["checks"])}}
     save(MANI / f"{vid}.json", m)
     return m
@@ -119,8 +151,11 @@ def render_plan(c, mans, plan, skipped, live):
     return "\n".join(L)
 
 
+def caption_for(m, ch): return (m.get("captions") or {}).get(ch) or m["caption"]
+
+
 def plan_hash(c, mans, plan):
-    rows = [[p["id"], p["channel"], mans[p["id"]]["sha256"], hashlib.sha256(mans[p["id"]]["caption"].encode()).hexdigest()[:12], mans[p["id"]].get("publish_at") or c["buffer"].get("mode", "")] for p in plan]
+    rows = [[p["id"], p["channel"], mans[p["id"]]["sha256"], hashlib.sha256(caption_for(mans[p["id"]], p["channel"]).encode()).hexdigest()[:12], mans[p["id"]].get("publish_at") or c["buffer"].get("mode", "")] for p in plan]
     return hashlib.sha256(json.dumps(sorted(rows)).encode()).hexdigest()[:12]
 
 
@@ -133,7 +168,8 @@ def preview_text(c, mans, plan, skipped):
     for vid in sorted({p["id"] for p in plan}):
         m = mans[vid]
         L += [f"=== {vid}: {m['title']} ({m['duration_s']} s) ===", f"video   : {m['asset']}  sha256 {m['sha256'][:12]}  ({m['size']//1048576} MB)",
-              f"cover   : frame at {m['cover_offset_ms']/1000:.0f} s (Buffer picks a frame; it takes no cover image)", "caption :", "    " + m["caption"].replace("\n", "\n    ")]
+              f"cover   : frame at {m['cover_offset_ms']/1000:.0f} s (Buffer picks a frame; it takes no cover image)", "captions: (per platform, exactly what is sent as `text`)"]
+        for ch_ in sorted({p["channel"] for p in plan if p["id"] == vid}): L.append(f"  [{ch_}]\n    " + caption_for(m, ch_).replace("\n", "\n    "))
         for p in plan:
             if p["id"] != vid: continue
             ch = c["channels"][p["channel"]]
@@ -243,6 +279,7 @@ def cmd_publish(a, buf=None):
         if not chid or chid == "UNSET": raise Refuse(f"channelId for {ch} is not set in config.json")
         entry = {"id": p["id"], "channel": ch, "day": today(), "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds")}
         led.append(entry); save(LEDGER, led)                                  # written BEFORE the request: a crash can never lead to a blind retry
+        entry["text_sha"] = hashlib.sha256(caption_for(m, ch).strip().encode()).hexdigest()[:16]; entry["hashtags_sent"] = len([w for w in caption_for(m, ch).split() if w.startswith("#")]); save(LEDGER, led)
         try: pid = buf.create_post(m, ch, public_url(c, m), chid)
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  FAILED {p['id']} -> {ch}: {e}"); continue
         except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; save(LEDGER, led); print(f"  UNKNOWN {p['id']} -> {ch}: {e}. Not retried."); return 3
@@ -430,6 +467,9 @@ def alert(msg):
     with open(QDIR / "alerts.md", "a") as f: f.write(f"- {dt.datetime.now(NY).isoformat(timespec='minutes')} {msg}\n")
 
 
+def mans_for_status(e): return manifests().get(e["id"])
+
+
 def cmd_status(a, buf=None):
     """Read-only against Buffer: refresh every unconfirmed ledger entry (status, link, errors) and confirm the 001 posts (live, public evidence, AI flag)."""
     c, led = cfg(), ledger(); buf = buf or Buffer(c, read_only=True); conf = load(QDIR / "confirmed.json", {})
@@ -438,9 +478,13 @@ def cmd_status(a, buf=None):
         if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and e.get("public_check") is not None: continue
         d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
         old = e["status"]; e["status"] = d["status"] if d["status"] in ("sent", "error", "sending", "scheduled", "draft", "needs_approval") else old
+        if d.get("text") is not None:
+            e["hashtags_in_buffer"] = len([w for w in d["text"].split() if w.startswith("#")])
+            if e.get("text_sha"): e["text_ok"] = hashlib.sha256(d["text"].strip().encode()).hexdigest()[:16] == e["text_sha"]          # compare with exactly what we sent
         for k_src, k in (("link", "link"), ("sent_at", "sent_at"), ("error", "error"), ("privacy", "privacy"), ("ai", "ai_flag")): 
             if d.get(k_src) is not None: e[k] = d[k_src]
         if e["status"] == "sent" and e.get("link") and e.get("public_check") is None: e["public_check"] = public_check(e["channel"], e["link"])
+        if e.get("text_ok") is False: alert(f"CAPTION MISMATCH: Buffer holds different text than the manifest for {e['id']} on {e['channel']} ({e.get('hashtags_in_buffer')} hashtags in Buffer). Not reposted; the exact text to paste is in the manifest.")
         if e["status"] == "error" and old != "error": alert(f"Buffer reports an ERROR for {e['id']} on {e['channel']}: {e.get('error')}. Not reposted.")
         print(f"  {e['id']} {e['channel']}: {old} -> {e['status']} link={e.get('link')} public_check={e.get('public_check')} privacy={e.get('privacy')} ai={e.get('ai_flag')}")
     save(LEDGER, led)
@@ -482,7 +526,8 @@ def cmd_auto_publish(a, buf=None):
         if posted_on(led, it["id"], ch) or any(e["channel"] == ch and e.get("slot") == it["slot"] and e["status"] != "error" for e in led): print("skip (already in ledger):", it); continue
         if it.get("test"): m["mode_override"] = "shareNow"
         else: m["publish_at"] = it["due"]
-        entry = {"id": it["id"], "channel": ch, "day": today(), "slot": it["slot"], "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds")}
+        entry = {"id": it["id"], "channel": ch, "day": today(), "slot": it["slot"], "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds"),
+                 "text_sha": hashlib.sha256(caption_for(m, ch).strip().encode()).hexdigest()[:16], "hashtags_sent": len([w for w in caption_for(m, ch).split() if w.startswith("#")])}
         led.append(entry); save(LEDGER, led)
         try: entry["buffer_post_id"] = buf.create_post(m, ch, public_url(c, mans[it["id"]]), chid); entry["status"] = "scheduled"; print("created", it)
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; alert(f"Buffer refused {it['id']} on {ch}: {e}. Not reposted on the other platform."); print("FAILED", it, e)
@@ -599,7 +644,7 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "preview", "channels", "flag", "status", "auto-plan", "auto-publish", "pack", "pack-verify", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "channels", "captions", "flag", "status", "auto-plan", "auto-publish", "pack", "pack-verify", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
         p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan"); p.add_argument("--reason"); p.add_argument("--auto", action="store_true")
     a = ap.parse_args(argv)
@@ -614,7 +659,7 @@ def main(argv=None):
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "status": cmd_status, "pack": cmd_pack, "pack-verify": cmd_pack_verify, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "captions": cmd_captions, "status": cmd_status, "pack": cmd_pack, "pack-verify": cmd_pack_verify, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 
