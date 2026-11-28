@@ -1,0 +1,22 @@
+{
+ "id": "007-pin-tumbler-lock",
+ "approved_on": "2026-11-28",
+ "asset": "007-pin-tumbler-lock.mp4",
+ "sha256": "5d689cbbe1c21f77ec4671feba8ef2a0a5ccc9e5625d6ec8d988cbabaf035d45",
+ "size": 17986148,
+ "duration_s": 75.23,
+ "cover_offset_ms": 40000,
+ "title": "How a Key Opens a Lock: The Code Cut Into Your Key's Edge",
+ "caption": "Inside a pin tumbler lock, spring-loaded pins of different lengths block the plug from turning. The right key lifts every pin until each gap lines up exactly at the shear point, and only then can the plug turn.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#locks #mechanics #howitworks #engineering #science",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "5d689cbbe1c21f77ec4671feba8ef2a0a5ccc9e5625d6ec8d988cbabaf035d45",
+  "checked_at": "2026-11-28T15:44:42",
+  "checks": 17
+ }
+}

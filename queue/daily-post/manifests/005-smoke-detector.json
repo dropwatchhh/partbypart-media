@@ -1,0 +1,22 @@
+{
+ "id": "005-smoke-detector",
+ "approved_on": "2026-11-28",
+ "asset": "005-smoke-detector.mp4",
+ "sha256": "0308ee9a026d1cbc0df70830e65ba842a06de4f194a2d06942645540081292d3",
+ "size": 32290132,
+ "duration_s": 84.09,
+ "cover_offset_ms": 25000,
+ "title": "Is Your Smoke Alarm Radioactive? How the Ionization Kind Senses Smoke",
+ "caption": "The ionization kind of smoke alarm carries about 0.3 micrograms of americium-241. Its alpha particles turn air into ions, two plates turn those ions into a tiny current, and smoke steals the ions so the current drops. A sealed reference chamber decides when to sound the alarm.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#smokealarm #physics #howitworks #science #firesafety",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "0308ee9a026d1cbc0df70830e65ba842a06de4f194a2d06942645540081292d3",
+  "checked_at": "2026-11-28T15:43:58",
+  "checks": 17
+ }
+}

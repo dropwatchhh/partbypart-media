@@ -1,0 +1,22 @@
+{
+ "id": "004-gps-relativity",
+ "approved_on": "2026-11-28",
+ "asset": "004-gps-relativity.mp4",
+ "sha256": "12150d5a8bb05ea102a2194ca2230d0e45bb1be7dbf58919d41bdd825351692f",
+ "size": 40008649,
+ "duration_s": 79.13,
+ "cover_offset_ms": 29000,
+ "title": "Your GPS Needs Einstein: Why Satellite Clocks Run 38 Microseconds Fast",
+ "caption": "Without relativity, your blue dot would drift further off every day. GPS satellite clocks run fast by about 45.8 microseconds a day (weaker gravity) and slow by about 7.2 (their speed): about 38 microseconds a day in total, which GPS is designed to correct for.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#gps #physics #einstein #relativity #space",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "12150d5a8bb05ea102a2194ca2230d0e45bb1be7dbf58919d41bdd825351692f",
+  "checked_at": "2026-11-28T15:43:37",
+  "checks": 17
+ }
+}

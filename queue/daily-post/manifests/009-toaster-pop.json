@@ -1,0 +1,22 @@
+{
+ "id": "009-toaster-pop",
+ "approved_on": "2026-11-28",
+ "asset": "009-toaster-pop.mp4",
+ "sha256": "01c2e97fd2ef47ef9e3ddccd185780f7c29b6e6756b5e389a5abbb4958efef57",
+ "size": 31739835,
+ "duration_s": 78.3,
+ "cover_offset_ms": 38000,
+ "title": "How a Toaster Knows When to Pop: Two Metals That Disagree About Heat",
+ "caption": "In many toasters, a bimetallic strip sits close to the toast. Two metals bonded together expand at different rates, so the strip curls as it heats, and when the toast is done the toaster switches off and pops. Other toasters simply use a timer.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toaster #physics #howitworks #kitchen #science",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "01c2e97fd2ef47ef9e3ddccd185780f7c29b6e6756b5e389a5abbb4958efef57",
+  "checked_at": "2026-11-28T15:45:23",
+  "checks": 17
+ }
+}

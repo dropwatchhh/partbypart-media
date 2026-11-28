@@ -1,0 +1,22 @@
+{
+ "id": "012-zipper",
+ "approved_on": "2026-11-28",
+ "asset": "012-zipper.mp4",
+ "sha256": "52133ac47390f4703129f3d92baa5b9a4c7468610cc8091743894d7b261072c1",
+ "size": 36659025,
+ "duration_s": 77.97,
+ "cover_offset_ms": 30000,
+ "title": "A Zipper Is Just Hooks and a Wedge",
+ "caption": "Each zipper tooth has a dimple and a bump. The two rows alternate, and the slider's Y-shaped channel squeezes them together going up and pries them apart going down. When a zipper splits, the worn slider is usually the culprit.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#zipper #howitworks #engineering #mechanics #science",
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "52133ac47390f4703129f3d92baa5b9a4c7468610cc8091743894d7b261072c1",
+  "checked_at": "2026-11-28T15:46:28",
+  "checks": 17
+ }
+}
