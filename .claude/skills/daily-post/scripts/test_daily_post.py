@@ -71,7 +71,7 @@ class SchemaTests(unittest.TestCase):
             calls.append(doc)
             if "dailyPostingLimits" in doc: return {"data": {"dailyPostingLimits": [{"channelId": "c1", "isAtLimit": False, "scheduled": 0}]}}
             if "createPost" in doc: return {"data": {"createPost": {"__typename": "PostActionSuccess", "post": {"id": "P1", "status": "draft"}}}}
-            return {"data": {"post": {"__typename": "PostSuccess", "post": {"id": "P1", "status": "sent"}}}}
+            return {"data": {"post": {"id": "P1", "status": "sent"}}}
         c = {"buffer": {"schema_verified": True, "save_to_draft": True}}; b = D.Buffer(c, tr)
         self.assertEqual(b.create_post(mani("001"), "tiktok", "https://u/x.mp4", "c1"), "P1"); self.assertEqual(b.post_status("P1"), "sent")
     def test_limit_and_error_union_refuse(self):
@@ -252,7 +252,7 @@ class AutoPlanTests(unittest.TestCase):
         c = self.cfg(); D.save(D.CONFIG, c); mans = self.mans(2); D.save(D.MANI / "002.json", mans["002"]); D.save(D.LEDGER, [])
         D.save(D.QDIR / "auto_plan.json", [{"id": "002", "channel": "youtube", "slot": "2026-12-01T12:00", "due": "2026-12-01T17:00:00.000Z"}])
         fb = PublishSafety.FakeBuf("ambiguous"); self.assertEqual(D.cmd_auto_publish(None, fb), 3); self.assertEqual(D.ledger()[0]["status"], "unknown")
-        with self.assertRaises(D.Refuse): D.cmd_auto_publish(None, PublishSafety.FakeBuf())
+        fb2 = PublishSafety.FakeBuf(); self.assertEqual(D.cmd_auto_publish(None, fb2), 0); self.assertEqual(fb2.n, 0)      # the unclear item is never re-sent
         c["auto"]["enabled"] = False; D.save(D.CONFIG, c); D.save(D.LEDGER, [])
         with self.assertRaises(D.Refuse): D.cmd_auto_publish(None, PublishSafety.FakeBuf())
 
@@ -299,6 +299,49 @@ class CaptionTests(unittest.TestCase):
                 @staticmethod
                 def post_detail(b, i): return {"status": "sent", "text": "Body", "link": None}
         D.cmd_status(None, FB()); e = D.ledger()[0]; self.assertFalse(e["text_ok"]); self.assertEqual(e["hashtags_in_buffer"], 0)
+
+class SchemaTests2(unittest.TestCase):
+    """Run #9 failed live with: Unknown type "PostSuccess". These tests check every Buffer document against Buffer's published schema."""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(Path(__file__).parent)); import schema_check as SC; cls.SC = SC
+        cls.S = json.loads((Path(__file__).parent / "buffer_schema_snapshot.json").read_text())
+    def test_every_document_is_valid_against_the_published_schema(self):
+        self.assertEqual(D.validate_documents(self.S), [])
+    def test_the_checker_catches_the_exact_run_9_mistake(self):
+        bad = "query P($id: PostId!) { post(input: { id: $id }) { __typename ... on PostSuccess { post { id } } ... on ChannelReconnectRequired { message } } }"
+        errs = self.SC.validate(bad, self.S); self.assertTrue(any('Unknown type "PostSuccess"' in e for e in errs)); self.assertTrue(any("ChannelReconnectRequired" in e for e in errs))
+    def test_the_checker_catches_a_made_up_field_and_a_bad_input_field(self):
+        self.assertTrue(self.SC.validate("query { account { nope } }", self.S))
+        self.assertTrue(self.SC.validate_input({"text": "x", "channelId": "c", "schedulingType": "automatic", "mode": "shareNow", "bogus": 1}, "CreatePostInput", self.S))
+    def test_post_query_reads_the_post_directly(self):
+        calls = []
+        def tr(doc, v): calls.append(doc); return {"data": {"post": {"id": "P", "status": "sent", "text": "t #a", "sentAt": "x", "externalLink": "https://l", "error": None, "metadata": {"privacy": "public", "isAiGenerated": True}}}}
+        import buffer_schema as B; c = D.Buffer({"buffer": {"schema_verified": True}}, tr)
+        d = B.post_detail(c, "P"); self.assertEqual((d["status"], d["link"], d["privacy"], d["ai"]), ("sent", "https://l", "public", True)); self.assertEqual(B.post_status(c, "P"), "sent")
+
+class ResilienceTests(unittest.TestCase):
+    def test_one_unreadable_post_does_not_stop_status_and_is_never_reposted(self):
+        c = json.loads(json.dumps(C)); D.save(D.CONFIG, c); D.save(D.MANI / "001.json", mani("001"))
+        D.save(D.LEDGER, [{"id": "001", "channel": "youtube", "day": D.today(), "status": "scheduled", "buffer_post_id": "BAD"}, {"id": "002", "channel": "youtube", "day": D.today(), "status": "scheduled", "buffer_post_id": "OK"}])
+        class S:
+            @staticmethod
+            def post_detail(b, i):
+                if i == "BAD": raise RuntimeError("Unknown type")
+                return {"status": "sent", "text": None, "link": None}
+        class FB: pass
+        FB.S = S; D.cmd_status(None, FB()); led = D.ledger()
+        self.assertEqual(led[0]["status"], "scheduled"); self.assertIn("status_error", led[0]); self.assertEqual(led[1]["status"], "sent")
+        plan, _ = D.make_plan(c, {"001": mani("001")}, led); self.assertNotIn(("001", "youtube"), {(p["id"], p["channel"]) for p in plan})      # 001 on youtube is not planned again
+    def test_ambiguous_result_stops_only_that_channel(self):
+        c = json.loads(json.dumps(C)); c["auto"] = {"enabled": True, "owner_approval": "x"}; D.save(D.CONFIG, c); D.save(D.MANI / "002.json", mani("002")); D.save(D.MANI / "003.json", mani("003")); D.save(D.LEDGER, [])
+        D.save(D.QDIR / "auto_plan.json", [{"id": "002", "channel": "youtube", "slot": "s1", "due": "d"}, {"id": "003", "channel": "youtube", "slot": "s2", "due": "d"}, {"id": "002", "channel": "tiktok", "slot": "s1", "due": "d"}])
+        class FB:
+            def create_post(s, m, ch, url, chid):
+                if ch == "youtube": raise D.Refuse("Buffer request failed: TimeoutError")
+                return "T1"
+        self.assertEqual(D.cmd_auto_publish(None, FB()), 3); st = {(e["id"], e["channel"]): e["status"] for e in D.ledger()}
+        self.assertEqual(st, {("002", "youtube"): "unknown", ("002", "tiktok"): "scheduled"})                    # 003 on youtube was not attempted
 
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):

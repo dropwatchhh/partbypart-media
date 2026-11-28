@@ -5,7 +5,7 @@
   result     union: PostActionSuccess{post} | MutationError{message}   (errors come back as data, not HTTP codes)
   post query post(input:{id}) -> PostSuccess{post} | ChannelReconnectRequired{message, channelId};  PostStatus: draft|error|needs_approval|scheduled|sending|sent
   limits     dailyPostingLimits(input:{channelIds}) {channelId isAtLimit scheduled}
-STATUS: untested against the live API (no key in the build session). config.buffer.schema_verified stays false until the owner
+STATUS: createPost, dailyPostingLimits, channels ran live; the others are checked against Buffer's published schema by schema_check.py (offline snapshot + live introspection in Actions) (no key in the build session). config.buffer.schema_verified stays false until the owner
 approves ONE test (save_to_draft=true first) and it works.
 """
 CREATE_POST = """
@@ -20,20 +20,14 @@ mutation CreatePost($input: CreatePostInput!) {
 POST_DETAIL = """
 query PostDetail($id: PostId!) {
   post(input: { id: $id }) {
-    __typename
-    ... on PostSuccess { post { id status text sentAt dueAt externalLink error { message }
-      metadata { ... on YoutubePostMetadata { privacy isAiGenerated } ... on TiktokPostMetadata { isAiGenerated } } } }
-    ... on ChannelReconnectRequired { message channelId }
+    id status text sentAt dueAt externalLink error { message }
+    metadata { ... on YoutubePostMetadata { privacy isAiGenerated } ... on TiktokPostMetadata { isAiGenerated } }
   }
 }"""
 
 POST_STATUS = """
 query PostStatus($id: PostId!) {
-  post(input: { id: $id }) {
-    __typename
-    ... on PostSuccess { post { id status sentAt error { message } } }
-    ... on ChannelReconnectRequired { message channelId }
-  }
+  post(input: { id: $id }) { id status sentAt error { message } }
 }"""
 
 FIND_POSTS = """
@@ -94,9 +88,9 @@ def create_post(client, manifest, channel, url, channel_id):
 
 
 def post_status(client, post_id):
-    out = _data(client.call(POST_STATUS, {"id": post_id}))["post"]
-    if out.get("__typename") != "PostSuccess": raise RuntimeError("cannot read post: " + str(out.get("message", out.get("__typename")))[:200])
-    return out["post"]["status"]
+    p = _data(client.call(POST_STATUS, {"id": post_id}))["post"]       # `post` returns Post! directly (PostSuccess / ChannelReconnectRequired do not exist; docs guide was wrong)
+    if not p: raise RuntimeError("Buffer returned no post for that id")
+    return p["status"]
 
 
 def find_post(client, channel_id, caption, url):
@@ -118,8 +112,8 @@ def list_channels(client):
 
 
 def post_detail(client, post_id):
-    out = _data(client.call(POST_DETAIL, {"id": post_id}))["post"]
-    if out.get("__typename") != "PostSuccess": raise RuntimeError("cannot read post: " + str(out.get("message", out.get("__typename")))[:200])
-    p = out["post"]; md = p.get("metadata") or {}
-    return {"status": p["status"], "sent_at": p.get("sentAt"), "due_at": p.get("dueAt"), "text": p.get("text"), "link": p.get("externalLink"), "error": (p.get("error") or {}).get("message"),
+    p = _data(client.call(POST_DETAIL, {"id": post_id}))["post"]
+    if not p: raise RuntimeError("Buffer returned no post for that id")
+    md = p.get("metadata") or {}
+    return {"status": p["status"], "text": p.get("text"), "sent_at": p.get("sentAt"), "due_at": p.get("dueAt"), "link": p.get("externalLink"), "error": (p.get("error") or {}).get("message"),
             "privacy": md.get("privacy"), "ai": md.get("isAiGenerated")}

@@ -476,7 +476,12 @@ def cmd_status(a, buf=None):
     for e in led:
         if e["status"] in ("creating", "unknown") or not e.get("buffer_post_id"): continue
         if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and e.get("public_check") is not None: continue
-        d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
+        try: d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
+        except (Refuse, RuntimeError, KeyError, TypeError) as err:                      # one unreadable post must not stop the others; its ledger entry is left as is, so it is never reposted
+            msg = f"status check failed for {e['id']} on {e['channel']}: {str(err)[:160]}"; print("  " + msg)
+            if e.get("status_error") != msg: e["status_error"] = msg; alert(msg)
+            continue
+        e.pop("status_error", None)
         old = e["status"]; e["status"] = d["status"] if d["status"] in ("sent", "error", "sending", "scheduled", "draft", "needs_approval") else old
         if d.get("text") is not None:
             e["hashtags_in_buffer"] = len([w for w in d["text"].split() if w.startswith("#")])
@@ -519,9 +524,9 @@ def cmd_auto_publish(a, buf=None):
     """Post exactly what auto_plan.json lists. Same safety as publish: ledger entry first, ambiguous failure => unknown and stop, never retry blindly."""
     c, mans, led = cfg(), manifests(), ledger(); items = load(QDIR / "auto_plan.json", [])
     if not c.get("auto", {}).get("enabled") or not c["auto"].get("owner_approval"): raise Refuse("auto posting is not enabled")
-    if [e for e in led if e["status"] in ("creating", "unknown")]: raise Refuse("a previous post is unresolved (creating/unknown): run reconcile first; nothing was posted")
-    buf = buf or Buffer(c); rc = 0
+    buf = buf or Buffer(c); rc = 0; stopped = set()                       # an unresolved (creating/unknown) entry only blocks ITS OWN video+platform: the planner never re-plans it
     for it in items:
+        if it["channel"] in stopped: print("skip (channel stopped after an unclear result):", it); continue
         m = dict(mans[it["id"]]); ch = it["channel"]; chid = c["channels"][ch]["channelId"]
         if posted_on(led, it["id"], ch) or any(e["channel"] == ch and e.get("slot") == it["slot"] and e["status"] != "error" for e in led): print("skip (already in ledger):", it); continue
         if it.get("test"): m["mode_override"] = "shareNow"
@@ -531,7 +536,7 @@ def cmd_auto_publish(a, buf=None):
         led.append(entry); save(LEDGER, led)
         try: entry["buffer_post_id"] = buf.create_post(m, ch, public_url(c, mans[it["id"]]), chid); entry["status"] = "scheduled"; print("created", it)
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; alert(f"Buffer refused {it['id']} on {ch}: {e}. Not reposted on the other platform."); print("FAILED", it, e)
-        except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; alert(f"UNCLEAR result posting {it['id']} on {ch}: {e}. Stopped; reconcile will check Buffer before any retry."); save(LEDGER, led); return 3
+        except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; alert(f"UNCLEAR result posting {it['id']} on {ch}: {e}. Stopped; reconcile will check Buffer before any retry."); save(LEDGER, led); stopped.add(ch); rc = 3; continue
         save(LEDGER, led)
     return rc
 
@@ -551,6 +556,37 @@ def cmd_flag(a, buf=None):
         c = cfg(); c["channels"][ch]["paused"] = True; save(CONFIG, c); print(f"PAUSED {ch}: the same flag happened {len(same)} times ({reason}). The owner must review before it resumes.")
     else: print(f"flag recorded for {vid} on {ch}: {reason}. Fix the stated violation; do not repost or appeal without asking the owner.")
     return 0
+
+
+INTROSPECTION = """
+query Intro { __schema { queryType { name } mutationType { name }
+  types { kind name
+    fields { name args { name type { ...T } } type { ...T } }
+    inputFields { name type { ...T } }
+    possibleTypes { name } enumValues { name } } } }
+fragment T on __Type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } }"""
+
+
+def validate_documents(S):
+    import schema_check as SC, buffer_schema as B
+    errs = []
+    for n in ("CREATE_POST", "POST_DETAIL", "POST_STATUS", "DAILY_LIMIT", "FIND_POSTS", "CHANNELS", "CHANNELS_OF"):
+        errs += [f"{n}: {e}" for e in SC.validate(getattr(B, n), S)]
+    m = {"title": "t", "caption": "c #a", "captions": {"youtube": "c #a #b #c", "tiktok": "c #a"}, "cover_offset_ms": 1000}
+    for ch in CHANNELS: errs += [f"createPost input ({ch}): {e}" for e in SC.validate_input(B.build_input({"buffer": {"ai_generated_flag": True, "youtube_category_id": "28"}}, m, ch, "https://x/y.mp4", "id"), "CreatePostInput", S)]
+    return errs
+
+
+def cmd_validate_schema(a, buf=None):
+    """Validate every Buffer document and the createPost input against the LIVE schema (introspection). Needs BUFFER_API_KEY; read-only."""
+    import schema_check as SC
+    buf = buf or Buffer(cfg(), read_only=True)
+    try: S = SC.from_introspection(buf.call(INTROSPECTION, {})["data"])
+    except Exception as e: print("live introspection unavailable (" + type(e).__name__ + "); checking against the published reference snapshot only"); S = None
+    errs = validate_documents(S or json.loads((Path(__file__).parent / "buffer_schema_snapshot.json").read_text()))
+    for e in errs: print("SCHEMA ERROR:", e)
+    if errs: alert(f"Buffer GraphQL documents do not match the {'live' if S else 'published'} schema: {errs[0]}"); return 2
+    print("all Buffer documents and the createPost input match the " + ("LIVE" if S else "published") + " schema"); return 0
 
 
 def cmd_reconcile(a, buf=None):
@@ -644,7 +680,7 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "preview", "channels", "captions", "flag", "status", "auto-plan", "auto-publish", "pack", "pack-verify", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "channels", "captions", "validate-schema", "flag", "status", "auto-plan", "auto-publish", "pack", "pack-verify", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
         p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan"); p.add_argument("--reason"); p.add_argument("--auto", action="store_true")
     a = ap.parse_args(argv)
@@ -659,7 +695,7 @@ def main(argv=None):
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "captions": cmd_captions, "status": cmd_status, "pack": cmd_pack, "pack-verify": cmd_pack_verify, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "captions": cmd_captions, "validate-schema": cmd_validate_schema, "status": cmd_status, "pack": cmd_pack, "pack-verify": cmd_pack_verify, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 

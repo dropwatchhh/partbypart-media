@@ -126,7 +126,11 @@ jobs:
       - uses: actions/checkout@v4
       - env: { GITHUB_TOKEN: "${{ github.token }}" }
         run: $PY pack-verify               # a ZIP pack is only trusted after every member's size and sha256 were checked once
-      - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+      - continue-on-error: true            # a schema problem is reported (alerts.md) but must not stop unrelated posts
+        env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+        run: $PY validate-schema           # every Buffer query + the createPost input against Buffer's LIVE schema (introspection), else the published snapshot
+      - continue-on-error: true            # an unreadable status must not stop unrelated videos; unconfirmed posts are never reposted (the ledger blocks them)
+        env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
         run: $PY status                    # read-only: refresh posts, confirm 001, record links/errors
       - id: p
         env: { GITHUB_TOKEN: "${{ github.token }}" }
