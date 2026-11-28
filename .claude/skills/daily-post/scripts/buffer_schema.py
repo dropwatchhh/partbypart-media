@@ -17,6 +17,16 @@ mutation CreatePost($input: CreatePostInput!) {
   }
 }"""
 
+POST_DETAIL = """
+query PostDetail($id: PostId!) {
+  post(input: { id: $id }) {
+    __typename
+    ... on PostSuccess { post { id status sentAt dueAt externalLink error { message }
+      metadata { ... on YoutubePostMetadata { privacy isAiGenerated } ... on TiktokPostMetadata { isAiGenerated } } } }
+    ... on ChannelReconnectRequired { message channelId }
+  }
+}"""
+
 POST_STATUS = """
 query PostStatus($id: PostId!) {
   post(input: { id: $id }) {
@@ -56,7 +66,9 @@ def build_input(cfg, manifest, channel, url, channel_id):
     inp = {"text": manifest["caption"], "channelId": channel_id, "schedulingType": "automatic", "mode": b.get("mode", "addToQueue"),
            "assets": [{"video": {"url": url, "metadata": {"thumbnailOffset": int(manifest["cover_offset_ms"])}}}]}
     if b.get("save_to_draft", False): inp["saveToDraft"] = True         # only for explicit draft tests
-    if inp["mode"] == "customScheduled": inp["dueAt"] = manifest.get("publish_at") or b["due_at"]
+    if manifest.get("publish_at"): inp["mode"] = "customScheduled"; inp["dueAt"] = manifest["publish_at"]       # auto planner: exact slot, UTC ISO
+    elif manifest.get("mode_override"): inp["mode"] = manifest["mode_override"]
+    if inp["mode"] == "customScheduled" and "dueAt" not in inp: inp["dueAt"] = b["due_at"]
     if channel == "youtube":
         inp["metadata"] = {"youtube": {"title": manifest["title"][:100], "categoryId": b.get("youtube_category_id", YOUTUBE_CATEGORY_SCIENCE_TECH),
                                        "type": "short", "privacy": "public", "madeForKids": False, "isAiGenerated": ai}}
@@ -103,3 +115,11 @@ def list_channels(client):
     orgs = _data(client.call(CHANNELS, {}))["account"]["organizations"]; out = []
     for o in orgs: out.append((o["id"], o["name"], _data(client.call(CHANNELS_OF, {"org": o["id"]}))["channels"]))
     return out
+
+
+def post_detail(client, post_id):
+    out = _data(client.call(POST_DETAIL, {"id": post_id}))["post"]
+    if out.get("__typename") != "PostSuccess": raise RuntimeError("cannot read post: " + str(out.get("message", out.get("__typename")))[:200])
+    p = out["post"]; md = p.get("metadata") or {}
+    return {"status": p["status"], "sent_at": p.get("sentAt"), "due_at": p.get("dueAt"), "link": p.get("externalLink"), "error": (p.get("error") or {}).get("message"),
+            "privacy": md.get("privacy"), "ai": md.get("isAiGenerated")}

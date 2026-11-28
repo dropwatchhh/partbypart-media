@@ -15,7 +15,7 @@ Safety rules enforced IN CODE (not just in the docs):
 
 Commands:  prepare <id> | plan | fetch | stage | verify-urls | publish | cleanup
 """
-import argparse, datetime as dt, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.request
+import argparse, datetime as dt, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -267,6 +267,149 @@ def cmd_channels(a, buf=None):
     return 0
 
 
+# ------------------------------------------------------------------ automatic daily posting (owner standing approval, 2026-11-28)
+def platform_ok(m, ch):
+    """Per-platform rules on top of the QA gate (which must already have passed for this exact file)."""
+    if ch == "youtube": return len(m["title"]) <= 100 and 3 <= m["duration_s"] <= 90
+    if ch == "tiktok": return len(m["caption"]) <= 2200 and 3 <= m["duration_s"] <= 600
+    if ch == "instagram": return len(m["caption"]) <= 2196 and 3 <= m["duration_s"] <= 90
+    return False
+
+
+def vnum(vid): return int(vid[:3])
+
+
+def posted_on(led, vid, ch): return any(e["id"] == vid and e["channel"] == ch and e["status"] != "error" for e in led)
+
+
+def eligible(c, m, ch, led, assets, confirmed):
+    if not m.get("approved_on") or not (m.get("qa") or {}).get("passed") or m["qa"].get("final_sha256") != m["sha256"]: return "not approved / QA not passed for this file"
+    hold = c.get("hold_from")
+    if hold and vnum(m["id"]) >= int(hold): return "held (signature sound undecided)"
+    if vnum(m["id"]) < int(c.get("auto", {}).get("start_number", 2)): return "before start number"
+    if not platform_ok(m, ch): return f"fails {ch} platform rules"
+    if posted_on(led, m["id"], ch): return "already posted on this platform"
+    if assets is not None and assets.get(m["asset"]) != m["size"]: return "video file not in the release (or wrong size)"
+    return None
+
+
+def auto_plan(c, mans, led, assets, now, confirmed):
+    """Pure. now = aware datetime. Returns (items, notes, days_ready). Each item: id, channel, slot, due (UTC ISO) or test=True (immediate)."""
+    A = c.get("auto", {}); tz = ZoneInfo(A.get("timezone", "America/New_York")); now = now.astimezone(tz); items, notes = [], []
+    # 1. owner-approved live test: one video, one channel, immediately
+    for ch, cc in c["channels"].items():
+        tv = cc.get("test_video")
+        if tv and cc.get("enabled") and tv in mans and not posted_on(led, tv, ch) and (mans[tv].get("qa") or {}).get("passed") and platform_ok(mans[tv], ch):
+            items.append({"id": tv, "channel": ch, "slot": "test", "test": True})
+    # 2. daily slots, only for platforms whose 001 post is confirmed
+    day = now.date(); plan_after = dt.time.fromisoformat(A.get("plan_after", "06:00")); cap = int(c.get("max_per_channel_per_day", 4)); per_day = int(A.get("daily_per_channel", 3))
+    live_channels = [ch for ch, cc in c["channels"].items() if cc.get("enabled") and cc.get("daily_enabled") and not cc.get("paused") and confirmed.get(ch)]
+    for ch in c["channels"]:
+        if c["channels"][ch].get("paused"): notes.append(f"{ch}: PAUSED after repeated platform flags")
+        elif c["channels"][ch].get("daily_enabled") and not confirmed.get(ch): notes.append(f"{ch}: daily posting waits for its 001 post to be confirmed")
+    chosen = {}
+    if now.time() >= plan_after:
+        for i, s in enumerate(A.get("slots", ["12:00", "15:00", "18:00"])[:per_day]):
+            hh, mm = map(int, s.split(":")); due = dt.datetime.combine(day, dt.time(hh, mm), tz); key = f"{day}T{s}"
+            for ch in live_channels:
+                if any(e["channel"] == ch and e.get("slot") == key for e in led): continue                   # this slot is already done on this platform
+                if sum(1 for e in led if e["channel"] == ch and e["day"] == str(day) and e["status"] != "error") + sum(1 for x in items if x["channel"] == ch and not x.get("test")) >= min(cap, per_day): continue
+                if due <= now + dt.timedelta(minutes=int(A.get("min_lead_minutes", 20))): notes.append(f"{ch} {s}: slot already too close or past; skipped (no catch-up posts)"); continue
+                taken = {x["id"] for x in items if x["channel"] == ch}
+                for vid in sorted(mans, key=vnum):
+                    why = eligible(c, mans[vid], ch, led, assets, confirmed)
+                    if vid in taken or why: continue
+                    items.append({"id": vid, "channel": ch, "slot": key, "due": due.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}); break
+                else: notes.append(f"{ch} {s}: no eligible video; slot skipped (no filler)")
+    # 3. stock: eligible, unposted, in number order, per platform
+    ready = {ch: [v for v in mans if eligible(c, mans[v], ch, led, assets, confirmed) is None] for ch in c["channels"] if c["channels"][ch].get("enabled")}
+    days = min((len(v) // max(1, per_day) for v in ready.values()), default=0)
+    return items, notes, days, ready
+
+
+def release_assets(c):
+    """{asset name: size} of the private draft release. Needs GITHUB_TOKEN with contents: write (drafts are only listed to tokens with push access)."""
+    tok, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+    if not tok or not repo: return None
+    rels = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100", headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}), timeout=60))
+    rel = next((r for r in rels if r["name"] == c["release_name"] or r["tag_name"] == c["release_name"]), None)
+    return {a["name"]: a["size"] for a in rel["assets"]} if rel else {}
+
+
+def public_check(channel, link):
+    """Public evidence from the platform's own oEmbed endpoint: it answers 200 only for videos anyone can open. (YouTube also answers for unlisted: the post sets privacy=public explicitly.)"""
+    ep = {"youtube": "https://www.youtube.com/oembed?format=json&url=", "tiktok": "https://www.tiktok.com/oembed?url="}.get(channel)
+    if not ep or not link: return None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(ep + urllib.parse.quote(link, safe=""), headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r: return r.status == 200
+    except Exception: return False
+
+
+def alert(msg):
+    with open(QDIR / "alerts.md", "a") as f: f.write(f"- {dt.datetime.now(NY).isoformat(timespec='minutes')} {msg}\n")
+
+
+def cmd_status(a, buf=None):
+    """Read-only against Buffer: refresh every unconfirmed ledger entry (status, link, errors) and confirm the 001 posts (live, public evidence, AI flag)."""
+    c, led = cfg(), ledger(); buf = buf or Buffer(c, read_only=True); conf = load(QDIR / "confirmed.json", {})
+    for e in led:
+        if e["status"] in ("creating", "unknown") or not e.get("buffer_post_id"): continue
+        if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and e.get("public_check") is not None: continue
+        d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
+        old = e["status"]; e["status"] = d["status"] if d["status"] in ("sent", "error", "sending", "scheduled", "draft", "needs_approval") else old
+        for k_src, k in (("link", "link"), ("sent_at", "sent_at"), ("error", "error"), ("privacy", "privacy"), ("ai", "ai_flag")): 
+            if d.get(k_src) is not None: e[k] = d[k_src]
+        if e["status"] == "sent" and e.get("link") and e.get("public_check") is None: e["public_check"] = public_check(e["channel"], e["link"])
+        if e["status"] == "error" and old != "error": alert(f"Buffer reports an ERROR for {e['id']} on {e['channel']}: {e.get('error')}. Not reposted.")
+        print(f"  {e['id']} {e['channel']}: {old} -> {e['status']} link={e.get('link')} public_check={e.get('public_check')} privacy={e.get('privacy')} ai={e.get('ai_flag')}")
+    save(LEDGER, led)
+    first = c.get("auto", {}).get("first_video", "001-microwave")
+    for ch in ("youtube", "tiktok"):
+        e = next((x for x in led if x["id"] == first and x["channel"] == ch), None)
+        ok = bool(e and e["status"] == "sent" and e.get("link") and e.get("public_check") is True and e.get("ai_flag") is True and (ch != "youtube" or e.get("privacy") == "public"))
+        if ok and not conf.get(ch): conf[ch] = {"video": first, "link": e["link"], "at": dt.datetime.now(NY).isoformat(timespec="minutes")}; alert(f"{ch}: {first} CONFIRMED live and public ({e['link']}); daily posting may start.")
+    save(QDIR / "confirmed.json", conf); return 0
+
+
+def cmd_auto_plan(a, buf=None):
+    c, mans, led = cfg(), manifests(), ledger(); A = c.get("auto", {})
+    if not A.get("enabled") or not A.get("owner_approval"): print("auto posting is not enabled (config.auto.enabled / owner_approval)"); save(QDIR / "auto_plan.json", []); _out(count=0); return 0
+    assets = release_assets(c); conf = load(QDIR / "confirmed.json", {}); now = dt.datetime.now(dt.timezone.utc)
+    items, notes, days, ready = auto_plan(c, mans, led, assets, now, conf)
+    save(QDIR / "auto_plan.json", items); save(QDIR / "stock.json", {"release_assets": sorted((assets or {}).keys()), "ready": ready, "days_ready": days})
+    for n in notes: print("NOTE", n)
+    for i in items: print("PLAN", i)
+    print(f"stock: {days} day(s) ready; per platform: " + ", ".join(f"{k}={len(v)}" for k, v in ready.items()))
+    if days < 3: alert(f"LOW STOCK: only {days} day(s) of ready videos ({', '.join(f'{k}={len(v)}' for k, v in ready.items())}). Need more rendered+uploaded.")
+    _out(count=len(items)); return 0
+
+
+def _out(**kw):
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            for k, v in kw.items(): f.write(f"{k}={v}\n")
+
+
+def cmd_auto_publish(a, buf=None):
+    """Post exactly what auto_plan.json lists. Same safety as publish: ledger entry first, ambiguous failure => unknown and stop, never retry blindly."""
+    c, mans, led = cfg(), manifests(), ledger(); items = load(QDIR / "auto_plan.json", [])
+    if not c.get("auto", {}).get("enabled") or not c["auto"].get("owner_approval"): raise Refuse("auto posting is not enabled")
+    if [e for e in led if e["status"] in ("creating", "unknown")]: raise Refuse("a previous post is unresolved (creating/unknown): run reconcile first; nothing was posted")
+    buf = buf or Buffer(c); rc = 0
+    for it in items:
+        m = dict(mans[it["id"]]); ch = it["channel"]; chid = c["channels"][ch]["channelId"]
+        if posted_on(led, it["id"], ch) or any(e["channel"] == ch and e.get("slot") == it["slot"] and e["status"] != "error" for e in led): print("skip (already in ledger):", it); continue
+        if it.get("test"): m["mode_override"] = "shareNow"
+        else: m["publish_at"] = it["due"]
+        entry = {"id": it["id"], "channel": ch, "day": today(), "slot": it["slot"], "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds")}
+        led.append(entry); save(LEDGER, led)
+        try: entry["buffer_post_id"] = buf.create_post(m, ch, public_url(c, mans[it["id"]]), chid); entry["status"] = "scheduled"; print("created", it)
+        except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; alert(f"Buffer refused {it['id']} on {ch}: {e}. Not reposted on the other platform."); print("FAILED", it, e)
+        except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; alert(f"UNCLEAR result posting {it['id']} on {ch}: {e}. Stopped; reconcile will check Buffer before any retry."); save(LEDGER, led); return 3
+        save(LEDGER, led)
+    return rc
+
+
 def cmd_flag(a, buf=None):
     """Record a platform flag/removal: python daily_post.py flag <video-id> <channel> --reason "<stated reason>".
     Never reposts or appeals. The same reason twice on one channel pauses that channel (config.channels.<ch>.paused)."""
@@ -311,6 +454,7 @@ def cmd_cleanup(a, buf=None):
 def cmd_stage(a, buf=None):
     """Copy the videos that must be hosted into <out>/media/. Source files come from --media-dir (downloaded from the private release by `fetch`)."""
     c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
+    if a.auto: plan = load(QDIR / "auto_plan.json", [])
     new = [] if a.no_new else [p["id"] for p in plan]; ids = sorted(set(pending_ids(led)) | set(new)); out = Path(a.out) / "media"; shutil.rmtree(Path(a.out), ignore_errors=True); out.mkdir(parents=True)
     for vid in ids:
         m = mans[vid]; src = Path(a.media_dir) / m["asset"]
@@ -323,6 +467,7 @@ def cmd_stage(a, buf=None):
 
 def cmd_verify_urls(a, buf=None):
     c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
+    if a.auto: plan = load(QDIR / "auto_plan.json", [])
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *x, **k): return None
     op = urllib.request.build_opener(NoRedirect)
@@ -346,7 +491,9 @@ def cmd_fetch(a, buf=None):
         return r if raw else json.load(r)
     rel = next((r for r in api(f"/repos/{repo}/releases?per_page=100") if r["name"] == c["release_name"] or r["tag_name"] == c["release_name"]), None)
     if not rel: raise Refuse(f"release '{c['release_name']}' not found (drafts need contents: write)")
-    Path(a.out).mkdir(parents=True, exist_ok=True); want = {m["asset"] for m in manifests().values()}
+    Path(a.out).mkdir(parents=True, exist_ok=True); mans = manifests(); led = ledger()
+    plan = load(QDIR / "auto_plan.json", []) if a.auto else make_plan(c, mans, led, only=a.only)[0]
+    want = {mans[v]["asset"] for v in set(pending_ids(led)) | {p["id"] for p in plan} if v in mans}       # only what must be hosted now
     for asset in rel["assets"]:
         if asset["name"] not in want: continue
         with api(f"/repos/{repo}/releases/assets/{asset['id']}", "application/octet-stream", raw=True) as r, open(Path(a.out) / asset["name"], "wb") as f: shutil.copyfileobj(r, f)
@@ -363,9 +510,9 @@ def tracked_videos():
 def main(argv=None):
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("prepare").add_argument("id", nargs="+")
-    for n in ("plan", "summary", "preview", "channels", "flag", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
+    for n in ("plan", "summary", "preview", "channels", "flag", "status", "auto-plan", "auto-publish", "reconcile", "publish", "stage", "verify-urls", "fetch", "cleanup", "check-git"):
         p = sp.add_parser(n); p.add_argument("--live", action="store_true"); p.add_argument("--only", nargs="*"); p.add_argument("--confirm-instagram")
-        p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan"); p.add_argument("--reason")
+        p.add_argument("--media-dir"); p.add_argument("--out"); p.add_argument("--no-new", action="store_true"); p.add_argument("--approved-plan"); p.add_argument("--reason"); p.add_argument("--auto", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "prepare":
@@ -378,7 +525,7 @@ def main(argv=None):
             bad = tracked_videos()
             if bad: raise Refuse("video files are tracked by git (never commit videos): " + ", ".join(bad))
             print("ok: no video files in git"); return 0
-        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
+        return {"plan": cmd_plan, "publish": cmd_publish, "reconcile": cmd_reconcile, "channels": cmd_channels, "flag": cmd_flag, "status": cmd_status, "auto-plan": cmd_auto_plan, "auto-publish": cmd_auto_publish, "stage": cmd_stage, "verify-urls": cmd_verify_urls, "fetch": cmd_fetch, "cleanup": cmd_cleanup}[a.cmd](a) or 0
     except Refuse as e:
         print("REFUSED:", e, file=sys.stderr); return 2
 

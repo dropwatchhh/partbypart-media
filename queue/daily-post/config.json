@@ -6,12 +6,15 @@
   "youtube": {
    "enabled": true,
    "channelId": "6b0a4ef98541f09ecbcd11f5",
-   "name": "Part by part"
+   "name": "Part by part",
+   "daily_enabled": true
   },
   "tiktok": {
-   "enabled": false,
+   "enabled": true,
    "channelId": "6b0a76728541f09ecbcf444c",
-   "name": "educational_videos11"
+   "name": "educational_videos11",
+   "daily_enabled": true,
+   "test_video": "001-microwave"
   },
   "instagram": {
    "enabled": false,
@@ -29,5 +32,20 @@
   "live_test_passed": false,
   "organization_id": "6b0a4e91d7162123556ae47c"
  },
- "hold_from": 16
+ "hold_from": 16,
+ "auto": {
+  "enabled": true,
+  "owner_approval": "2026-11-28: owner standing approval for scheduled live posting, 12:00/15:00/18:00 America/New_York, YouTube + TikTok, from video 002 in number order, QA-gated, each platform only after its 001 post is confirmed",
+  "timezone": "America/New_York",
+  "slots": [
+   "12:00",
+   "15:00",
+   "18:00"
+  ],
+  "daily_per_channel": 3,
+  "start_number": 2,
+  "plan_after": "06:00",
+  "min_lead_minutes": 20,
+  "first_video": "001-microwave"
+ }
 }

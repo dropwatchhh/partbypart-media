@@ -1,15 +1,16 @@
 # daily-post: publish approved videos through the official Buffer API.   Free: public repo => standard runners and Pages are free.
-# DRY RUN by default. Live = manual trigger + live=true + approved_plan=<hash from the preview the owner approved>. Videos are NEVER committed to git:
+# AUTO (owner standing approval 2026-11-28): the `auto-*` jobs run on the schedule and post only what config.auto allows. MANUAL publish below: DRY RUN by default. Live = manual trigger + live=true + approved_plan=<hash from the preview the owner approved>. Videos are NEVER committed to git:
 # they live in the private DRAFT release "approved-media", are fetched with the workflow's GITHUB_TOKEN, deployed to Pages as a build
 # artifact, and removed from Pages only after Buffer reports the post as `sent` (action=cleanup).
 name: daily-post
 on:
   workflow_dispatch:
     inputs:
-      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile, channels] }
+      action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile, channels, auto, status] }
       approved_plan:      { description: "PLAN HASH the owner approved in chat (live runs post exactly that batch, nothing else)", default: "" }
       live:               { description: "true = really post (default false = dry run)", default: "false" }
-  # schedule: OFF. Owner rule: do not schedule cleanup until one manual cleanup run has worked. Even then it may only run cleanup.
+  schedule:
+    - cron: "7,37 * * * *"                 # every 30 min (UTC). The `auto` jobs decide in code whether anything is due in America/New_York time (DST-safe).
 permissions: {}                           # every job below asks only for what it needs
 concurrency: { group: daily-post, cancel-in-progress: false }
 env:
@@ -115,3 +116,59 @@ jobs:
     steps:
       - id: d
         uses: actions/deploy-pages@v4
+
+  auto-plan:                               # runs on the schedule (and by hand: action=auto|status). Status first, then the plan. Never posts here.
+    if: github.event_name == 'schedule' || inputs.action == 'auto' || inputs.action == 'status'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }       # lists the private draft release, commits the ledger/status files
+    outputs: { count: "${{ steps.p.outputs.count }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+        run: $PY status                    # read-only: refresh posts, confirm 001, record links/errors
+      - id: p
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: |
+          if [ "${{ inputs.action }}" = "status" ]; then echo "count=0" >> "$GITHUB_OUTPUT"; else $PY auto-plan; fi
+      - if: always()
+        run: |
+          git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
+          git add -A queue/daily-post/ledger.json queue/daily-post/confirmed.json queue/daily-post/stock.json queue/daily-post/auto_plan.json queue/daily-post/alerts.md
+          git diff --cached --quiet || { git commit -m "daily-post status"; git pull --rebase -q || true; git push; }
+  auto-stage:
+    needs: auto-plan
+    if: needs.auto-plan.outputs.count != '0' && needs.auto-plan.outputs.count != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: write }       # lists/downloads the private draft release only
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: |
+          $PY fetch --auto --out media_in
+          $PY stage --auto --media-dir media_in --out site
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+  auto-deploy:
+    needs: auto-stage
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
+  auto-publish:
+    needs: auto-deploy
+    runs-on: ubuntu-latest
+    permissions: { contents: write }       # only to push the ledger
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - run: git pull -q origin main
+      - run: $PY verify-urls --auto         # direct, public, no redirect, right size
+      - env: { BUFFER_API_KEY: "${{ secrets.BUFFER_API_KEY }}" }
+        run: $PY auto-publish
+      - if: always()
+        run: |
+          git config user.name "daily-post"; git config user.email "daily-post@users.noreply.github.com"
+          git add -A queue/daily-post/ledger.json queue/daily-post/alerts.md
+          git diff --cached --quiet || { git commit -m "daily-post ledger (auto)"; git pull --rebase -q || true; git push; }

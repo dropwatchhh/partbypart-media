@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest, io, contextlib
+import datetime as dt, json, os, subprocess, sys, tempfile, unittest, io, contextlib
 from pathlib import Path
 tmp = tempfile.mkdtemp(); os.environ["DAILY_POST_ROOT"] = tmp
 sys.path.insert(0, str(Path(__file__).parent)); import daily_post as D
@@ -187,20 +187,74 @@ class WorkflowPermissionTests(unittest.TestCase):
     def steps_text(self, job): return "\n".join(str(s.get("run", "")) for s in job.get("steps", []))
     def test_jobs_that_fetch_the_draft_release_have_contents_write(self):
         fetchers = [n for n, j in self.jobs.items() if "$PY fetch" in self.steps_text(j)]
-        self.assertEqual(sorted(fetchers), ["cleanup-check", "stage"])                    # every job that reads the draft release
+        self.assertEqual(sorted(fetchers), ["auto-stage", "cleanup-check", "stage"])                    # every job that reads the draft release
         for n in fetchers: self.assertEqual(self.jobs[n]["permissions"].get("contents"), "write", n)
     def test_contents_write_only_where_needed(self):
-        allowed = {"stage": "reads the draft release", "publish": "pushes the ledger", "reconcile": "pushes the ledger", "cleanup-check": "reads the draft release and pushes the ledger"}
+        allowed = {"stage": "reads the draft release", "publish": "pushes the ledger", "reconcile": "pushes the ledger", "cleanup-check": "reads the draft release and pushes the ledger", "auto-plan": "lists the draft release, commits status", "auto-stage": "reads the draft release", "auto-publish": "pushes the ledger"}
         for n, j in self.jobs.items():
             if j.get("permissions", {}).get("contents") == "write": self.assertIn(n, allowed, f"{n} must not have contents: write")
     def test_other_permissions_stay_minimal(self):
-        for n in ("deploy", "cleanup-deploy"): self.assertEqual(self.jobs[n]["permissions"], {"pages": "write", "id-token": "write"})
+        for n in ("deploy", "cleanup-deploy", "auto-deploy"): self.assertEqual(self.jobs[n]["permissions"], {"pages": "write", "id-token": "write"})
         for n in ("plan", "channels"): self.assertEqual(self.jobs[n]["permissions"], {"contents": "read"})
         self.assertEqual(self.jobs["stage"]["permissions"], {"contents": "write"})        # nothing else (no pages, no id-token)
-    def test_workflow_cannot_be_triggered_by_a_push(self):
+    def test_workflow_cannot_be_triggered_by_a_push_or_pr(self):
         import yaml
         wf = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "daily-post.yml"; on = yaml.safe_load(wf.read_text()).get("on") or yaml.safe_load(wf.read_text()).get(True)
-        self.assertEqual(list(on), ["workflow_dispatch"])
+        self.assertEqual(sorted(on), ["schedule", "workflow_dispatch"])                  # no push / pull_request trigger, ever
+
+class AutoPlanTests(unittest.TestCase):
+    NY = D.ZoneInfo("America/New_York")
+    def cfg(self, **kw):
+        c = json.loads(json.dumps(C)); c["auto"] = {"enabled": True, "owner_approval": "x", "slots": ["12:00", "15:00", "18:00"], "daily_per_channel": 3, "start_number": 2, "plan_after": "06:00", "timezone": "America/New_York"}
+        c["channels"] = {k: {"enabled": True, "daily_enabled": True, "channelId": "X"} for k in ("youtube", "tiktok")}; c.update(kw); return c
+    def mans(self, *ids): return {f"{i:03d}": mani(f"{i:03d}") for i in ids}
+    def assets(self, mans): return {m["asset"]: 10 for m in mans.values()}
+    def now(self, h=7, m=0): return dt.datetime(2026, 12, 1, h, m, tzinfo=self.NY)
+    def test_three_slots_number_order_same_video_on_both(self):
+        mans = self.mans(2, 3, 4, 5); items, notes, days, _ = D.auto_plan(self.cfg(), mans, [], self.assets(mans), self.now(), {"youtube": 1, "tiktok": 1})
+        by = {(i["slot"], i["channel"]): i["id"] for i in items}
+        self.assertEqual([by[(f"2026-12-01T{s}", "youtube")] for s in ("12:00", "15:00", "18:00")], ["002", "003", "004"])
+        self.assertEqual(by, {**by, **{(k[0], "tiktok"): v for k, v in by.items()}})
+        self.assertTrue(all(i["due"].endswith(".000Z") for i in items)); self.assertEqual(items[0]["due"], "2026-12-01T17:00:00.000Z")      # 12:00 EST = 17:00 UTC
+    def test_waits_for_001_confirmation_per_platform(self):
+        mans = self.mans(2, 3, 4); items, notes, _, _ = D.auto_plan(self.cfg(), mans, [], self.assets(mans), self.now(), {"youtube": 1})
+        self.assertEqual({i["channel"] for i in items}, {"youtube"}); self.assertTrue(any("waits for its 001" in n for n in notes))
+    def test_skips_ineligible_and_does_not_fill(self):
+        mans = self.mans(2, 3, 4); mans["002"]["qa"]["passed"] = False; assets = self.assets(mans); del assets["004.mp4"]
+        items, notes, _, _ = D.auto_plan(self.cfg(), mans, [], assets, self.now(), {"youtube": 1, "tiktok": 1})
+        self.assertEqual([i["id"] for i in items if i["channel"] == "youtube"], ["003"]); self.assertTrue(any("no eligible video" in n for n in notes))
+    def test_past_or_close_slot_is_skipped_not_caught_up(self):
+        mans = self.mans(2, 3, 4); items, notes, _, _ = D.auto_plan(self.cfg(), mans, [], self.assets(mans), self.now(11, 50), {"youtube": 1, "tiktok": 1})
+        self.assertEqual(sorted({i["slot"][-5:] for i in items}), ["15:00", "18:00"]); self.assertTrue(any("skipped" in n for n in notes))
+    def test_each_video_once_per_platform_and_failure_on_one_does_not_repost_other(self):
+        mans = self.mans(2, 3, 4); led = [{"id": "002", "channel": "youtube", "day": "2026-11-30", "status": "sent", "slot": "2026-11-30T12:00"}, {"id": "002", "channel": "tiktok", "day": "2026-11-30", "status": "error", "slot": "2026-11-30T12:00"}]
+        items, _, _, _ = D.auto_plan(self.cfg(), mans, led, self.assets(mans), self.now(), {"youtube": 1, "tiktok": 1})
+        self.assertEqual([i["id"] for i in items if i["channel"] == "youtube"][0], "003")       # YouTube never gets 002 again
+        self.assertEqual([i["id"] for i in items if i["channel"] == "tiktok"][0], "002")        # TikTok may retry its own failed 002, once
+    def test_flag_paused_channel_and_hold_and_start_number(self):
+        c = self.cfg(hold_from=5); c["channels"]["tiktok"]["paused"] = True; mans = self.mans(1, 2, 3, 4, 5, 6)
+        items, notes, _, _ = D.auto_plan(c, mans, [], self.assets(mans), self.now(), {"youtube": 1, "tiktok": 1})
+        self.assertEqual({i["channel"] for i in items}, {"youtube"}); self.assertEqual([i["id"] for i in items], ["002", "003", "004"]); self.assertTrue(any("PAUSED" in n for n in notes))
+    def test_one_slot_never_posted_twice(self):
+        mans = self.mans(2, 3, 4, 5); led = [{"id": "002", "channel": "youtube", "day": "2026-12-01", "status": "scheduled", "slot": "2026-12-01T12:00"}]
+        items, _, _, _ = D.auto_plan(self.cfg(), mans, led, self.assets(mans), self.now(), {"youtube": 1, "tiktok": 1})
+        self.assertNotIn(("2026-12-01T12:00", "youtube"), {(i["slot"], i["channel"]) for i in items})
+    def test_owner_approved_tiktok_test_posts_immediately_once(self):
+        c = self.cfg(); c["channels"]["tiktok"].update({"test_video": "001", "daily_enabled": False}); mans = self.mans(1)
+        items, _, _, _ = D.auto_plan(c, mans, [], self.assets(mans), self.now(), {})
+        self.assertEqual([(i["id"], i["channel"], i.get("test")) for i in items], [("001", "tiktok", True)])
+        led = [{"id": "001", "channel": "tiktok", "day": "2026-12-01", "status": "scheduled"}]
+        self.assertEqual(D.auto_plan(c, mans, led, self.assets(mans), self.now(), {})[0], [])
+    def test_stock_days_and_low_stock_number(self):
+        mans = self.mans(2, 3, 4, 5, 6, 7, 8); _, _, days, ready = D.auto_plan(self.cfg(), mans, [], self.assets(mans), self.now(), {"youtube": 1, "tiktok": 1})
+        self.assertEqual(days, 2); self.assertEqual(len(ready["youtube"]), 7)
+    def test_auto_publish_requires_enable_and_stops_on_unknown(self):
+        c = self.cfg(); D.save(D.CONFIG, c); mans = self.mans(2); D.save(D.MANI / "002.json", mans["002"]); D.save(D.LEDGER, [])
+        D.save(D.QDIR / "auto_plan.json", [{"id": "002", "channel": "youtube", "slot": "2026-12-01T12:00", "due": "2026-12-01T17:00:00.000Z"}])
+        fb = PublishSafety.FakeBuf("ambiguous"); self.assertEqual(D.cmd_auto_publish(None, fb), 3); self.assertEqual(D.ledger()[0]["status"], "unknown")
+        with self.assertRaises(D.Refuse): D.cmd_auto_publish(None, PublishSafety.FakeBuf())
+        c["auto"]["enabled"] = False; D.save(D.CONFIG, c); D.save(D.LEDGER, [])
+        with self.assertRaises(D.Refuse): D.cmd_auto_publish(None, PublishSafety.FakeBuf())
 
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
