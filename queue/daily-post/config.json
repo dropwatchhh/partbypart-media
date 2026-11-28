@@ -5,13 +5,13 @@
  "channels": {
   "youtube": {
    "enabled": true,
-   "channelId": "UNSET",
-   "name": "UNSET"
+   "channelId": "6b0a4ef98541f09ecbcd11f5",
+   "name": "Part by part"
   },
   "tiktok": {
    "enabled": false,
-   "channelId": "UNSET",
-   "name": "UNSET"
+   "channelId": "6b0a76728541f09ecbcf444c",
+   "name": "educational_videos11"
   },
   "instagram": {
    "enabled": false,
@@ -27,7 +27,7 @@
   "ai_generated_flag": true,
   "youtube_category_id": "28",
   "live_test_passed": false,
-  "organization_id": "UNSET"
+  "organization_id": "6b0a4e91d7162123556ae47c"
  },
  "hold_from": 16
 }
