@@ -3,7 +3,7 @@ from pathlib import Path
 tmp = tempfile.mkdtemp(); os.environ["DAILY_POST_ROOT"] = tmp
 sys.path.insert(0, str(Path(__file__).parent)); import daily_post as D
 
-def mani(i, ok=True): return {"id": i, "approved_on": "2026-11-28" if ok else "", "asset": f"{i}.mp4", "sha256": "a" * 64, "size": 10, "duration_s": 75.0, "cover_offset_ms": 1000, "title": "t", "caption": "c #x", "channels": list(D.CHANNELS)}
+def mani(i, ok=True): return {"qa": {"passed": True, "final_sha256": "a" * 64}, "id": i, "approved_on": "2026-11-28" if ok else "", "asset": f"{i}.mp4", "sha256": "a" * 64, "size": 10, "duration_s": 75.0, "cover_offset_ms": 1000, "title": "t", "caption": "c #x", "channels": list(D.CHANNELS)}
 C = {"pages_base_url": "https://a.github.io/r", "max_per_channel_per_day": 4, "channels": {c: {"enabled": True, "channelId": "X"} for c in D.CHANNELS}, "buffer": {"schema_verified": False}}
 
 class T(unittest.TestCase):
@@ -162,6 +162,19 @@ class ChannelsTest(unittest.TestCase):
         b = D.Buffer({"buffer": {"schema_verified": True}}, tr); out = io.StringIO()
         with contextlib.redirect_stdout(out): self.assertEqual(D.cmd_channels(None, b), 0)
         self.assertIn("REMINDER ONLY", out.getvalue()); self.assertIn("automatic publishing possible", out.getvalue())
+
+class GateTests(unittest.TestCase):
+    def test_qa_missing_or_for_other_file_blocks(self):
+        m = mani("001"); del m["qa"]; plan, sk = D.make_plan(C, {"001": m}, []); self.assertEqual(plan, []); self.assertIn("QA", sk[0][2])
+        m = mani("001"); m["qa"]["final_sha256"] = "b" * 64; plan, sk = D.make_plan(C, {"001": m}, []); self.assertEqual(plan, [])
+    def test_same_flag_twice_pauses_channel_and_blocks_repost(self):
+        c = json.loads(json.dumps(C)); D.save(D.CONFIG, c); D.save(D.LEDGER, [{"id": "001", "channel": "tiktok", "day": D.today(), "status": "sent", "buffer_post_id": "p"}])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            D.main(["flag", "--only", "001", "tiktok", "--reason", "Unoriginal content"]); self.assertFalse(D.cfg()["channels"]["tiktok"].get("paused"))
+            D.main(["flag", "--only", "002", "tiktok", "--reason", "unoriginal   content"])
+        self.assertTrue(D.cfg()["channels"]["tiktok"]["paused"]); self.assertEqual(D.ledger()[0]["status"], "flagged")
+        plan, sk = D.make_plan(D.cfg(), {"003": mani("003")}, []); self.assertNotIn("tiktok", {p["channel"] for p in plan})
 
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):

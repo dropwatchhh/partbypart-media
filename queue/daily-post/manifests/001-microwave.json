@@ -12,5 +12,11 @@
   "youtube",
   "tiktok",
   "instagram"
- ]
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "1f80d84847faf047799116def42b5f053a228b4410f9cef59fedc9fdfd6ebf85",
+  "checked_at": "2026-11-28T08:00:11",
+  "checks": 17
+ }
 }
