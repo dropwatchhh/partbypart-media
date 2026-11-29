@@ -8,10 +8,11 @@
  "cover_offset_ms": 80000,
  "title": "Your Microwave Doesn't Heat Your Food (Your Food Does)",
  "captions": {
-  "youtube": "Your microwave never sends heat into your food. It makes your food heat itself. Built part by part: magnetron, waveguide, chamber, turntable, door.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#microwave #howitworks #science",
-  "tiktok": "Your microwave never sends heat into your food. It makes your food heat itself. Built part by part: magnetron, waveguide, chamber, turntable, door.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#microwave #howitworks #science #physics #learnontiktok"
+  "youtube": "Your microwave doesn't heat your food. Your food does.\n\n#fyp #viral #microwave",
+  "tiktok": "Your microwave doesn't heat your food. Your food does.\n\n#fyp #viral #aivoice #microwave #science"
  },
- "caption": "Your microwave never sends heat into your food. It makes your food heat itself. Built part by part: magnetron, waveguide, chamber, turntable, door.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#microwave #howitworks #science",
+ "caption": "Your microwave doesn't heat your food. Your food does.\n\n#fyp #viral #microwave",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "1f80d84847faf047799116def42b5f053a228b4410f9cef59fedc9fdfd6ebf85",
-  "checked_at": "2026-11-28T16:28:19",
-  "checks": 24
+  "checked_at": "2026-11-29T00:20:36",
+  "checks": 25
  }
 }

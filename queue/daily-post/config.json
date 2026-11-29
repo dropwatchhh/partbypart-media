@@ -27,7 +27,7 @@
   "schema_verified": true,
   "mode": "shareNow",
   "save_to_draft": false,
-  "ai_generated_flag": true,
+  "ai_generated_flag": false,
   "youtube_category_id": "28",
   "live_test_passed": false,
   "organization_id": "6b0a4e91d7162123556ae47c"

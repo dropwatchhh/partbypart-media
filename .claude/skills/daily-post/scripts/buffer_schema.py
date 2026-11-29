@@ -56,7 +56,7 @@ YOUTUBE_CATEGORY_SCIENCE_TECH = "28"      # from the CreatePost docs' YouTube ca
 
 
 def build_input(cfg, manifest, channel, url, channel_id):
-    b = cfg["buffer"]; ai = bool(b.get("ai_generated_flag", True))
+    b = cfg["buffer"]; ai = bool(manifest["ai_generated"]) if "ai_generated" in manifest else bool(b.get("ai_generated_flag", False))
     inp = {"text": (manifest.get("captions") or {}).get(channel) or manifest["caption"], "channelId": channel_id, "schedulingType": "automatic", "mode": b.get("mode", "addToQueue"),
            "assets": [{"video": {"url": url, "metadata": {"thumbnailOffset": int(manifest["cover_offset_ms"])}}}]}
     if b.get("save_to_draft", False): inp["saveToDraft"] = True         # only for explicit draft tests

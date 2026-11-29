@@ -58,30 +58,43 @@ def manifests():
 HASHTAG_POOL = QDIR / "hashtag_pool.json"
 
 
-def pick_hashtags(post_tags, pool, channel):
-    """Topic tag first, then howitworks, then categories that really describe the video; TikTok adds the educational tags only for STEM topics. No filler."""
+def topic_tags(post_tags, pool):
     tags = [t.lower().lstrip("#") for t in post_tags]; gen = set(pool["generic"]); cats = [t for t in tags if t in pool["categories"]]
-    topic = next((t for t in tags if t not in gen and t not in pool["categories"]), None)
-    base = [t for t in [topic, "howitworks", cats[0] if cats else None] if t]
-    if channel == "youtube": out = base + [c for c in cats[1:]]; return list(dict.fromkeys(out))[: pool["youtube_count"]]
-    stem = bool(set(cats) & set(pool["stem"]))
-    out = base + cats[1:2] + [t for t in pool["educational_popular"] if stem or t == "learnontiktok"]
-    return list(dict.fromkeys(out))[: pool["tiktok_max"]]
+    topic = next((t for t in tags if t not in gen and t not in pool["categories"]), None) or (cats[0] if cats else "howitworks")
+    cat = next((t for t in cats if t != topic), None) or ("howitworks" if topic != "howitworks" else "science")
+    return topic, cat
 
 
-def build_captions(post, ai_line, pool):
-    body = post["caption"].split("\n\n#")[0].split("\n\nAI narration")[0].strip()
-    out = {}
+def pick_hashtags(post_tags, pool, channel, ai_label=False):
+    """Owner format 2026-11-29. YouTube: #fyp #viral + 1 topic tag. TikTok: #fyp #viral #aivoice + 2 topic tags (topic, category)."""
+    topic, cat = topic_tags(post_tags, pool)
+    if channel == "youtube": out = pool["youtube_fixed"] + [topic]
+    else: out = pool["tiktok_fixed"] + [topic, cat]
+    return list(dict.fromkeys(out))
+
+
+def build_captions(post, ai_line, pool, ai_label=False):
+    """One short hook line (under 80 characters), then the hashtags. Nothing else. If this video needs an AI label, YouTube also carries the disclosure line."""
+    hook = " ".join(post["hook"].split()); out = {}
     for ch in ("youtube", "tiktok"):
-        tags = pick_hashtags(post["hashtags"], pool, ch); out[ch] = {"tags": tags, "text": f"{body}\n\n{ai_line}\n\n" + " ".join("#" + t for t in tags)}
+        tags = pick_hashtags(post["hashtags"], pool, ch); extra = f"{ai_line}\n\n" if (ai_label and ch == "youtube") else ""
+        out[ch] = {"tags": tags, "text": f"{hook}\n\n{extra}" + " ".join("#" + t for t in tags)}
     return out
+
+
+def ai_label_needed(vid):
+    """No label ONLY for clearly animated videos with a generic, non-cloned voice (channel.json). Anything else, or config.json `ai_label: true`, keeps the AI flag and disclosure line."""
+    ch = load(ROOT / "channel.json", {}); cfgv = load(ROOT / "videos" / vid / "config.json", {})
+    return bool(cfgv.get("ai_label")) or cfgv.get("voice") not in ch.get("generic_voices", []) or bool(cfgv.get("realistic_content"))
 
 
 def cmd_captions(a, buf=None):
     """python daily_post.py captions --only <video folder names...>: write per-platform captions (with hashtags) into publish/post.json."""
     pool = load(HASHTAG_POOL); ai = load(ROOT / "channel.json", {}).get("ai_disclosure_line", "AI narration: the voiceover is synthetic.")
     for vid in a.only or []:
-        pj = ROOT / "videos" / vid / "publish" / "post.json"; post = load(pj); cap = build_captions(post, ai, pool)
+        pj = ROOT / "videos" / vid / "publish" / "post.json"; post = load(pj)
+        if not post.get("hook"): raise Refuse(f"{vid}: publish/post.json needs a `hook` (one short line, under 80 characters)")
+        label = ai_label_needed(vid); cap = build_captions(post, ai, pool, label); post["ai_label"] = label
         post["captions"] = {ch: v["text"] for ch, v in cap.items()}; post["hashtags_by_channel"] = {ch: v["tags"] for ch, v in cap.items()}; post["hashtag_pool_as_of"] = pool["as_of"]; save(pj, post)
         print(f"== {vid}\n-- YouTube description:\n{cap['youtube']['text']}\n-- TikTok caption:\n{cap['tiktok']['text']}\n")
     return 0
@@ -106,7 +119,7 @@ def prepare(vid):
     ai = load(ROOT / "channel.json", {}).get("ai_disclosure_line", "AI narration: the voiceover is synthetic.")
     m = {"id": vid, "approved_on": (mark.read_text().strip().splitlines() or [today()])[0][:40], "asset": f"{vid}.mp4", "sha256": sha256(mp4), "size": mp4.stat().st_size,
          "duration_s": round(dur, 2), "cover_offset_ms": int(float(post.get("cover_time_s", 1)) * 1000), "title": post["title"][:100],
-         "captions": post["captions"], "caption": post["captions"]["youtube"], "channels": list(CHANNELS),
+         "captions": post["captions"], "caption": post["captions"]["youtube"], "ai_generated": bool(post.get("ai_label")), "channels": list(CHANNELS),
          "qa": {"passed": True, "final_sha256": qa["final_sha256"], "checked_at": qa["checked_at"], "checks": len(qa["checks"])}}
     save(MANI / f"{vid}.json", m)
     return m
@@ -496,7 +509,7 @@ def cmd_status(a, buf=None):
     first = c.get("auto", {}).get("first_video", "001-microwave")
     for ch in ("youtube", "tiktok"):
         e = next((x for x in led if x["id"] == first and x["channel"] == ch), None)
-        ok = bool(e and e["status"] == "sent" and e.get("link") and e.get("public_check") is True and e.get("ai_flag") is True and (ch != "youtube" or e.get("privacy") == "public"))
+        ok = bool(e and e["status"] == "sent" and e.get("link") and e.get("public_check") is True and e.get("ai_flag") == bool(e.get("ai_sent", False)) and (ch != "youtube" or e.get("privacy") == "public"))
         if ok and not conf.get(ch): conf[ch] = {"video": first, "link": e["link"], "at": dt.datetime.now(NY).isoformat(timespec="minutes")}; alert(f"{ch}: {first} CONFIRMED live and public ({e['link']}); daily posting may start.")
     save(QDIR / "confirmed.json", conf); return 0
 
@@ -532,7 +545,7 @@ def cmd_auto_publish(a, buf=None):
         if it.get("test"): m["mode_override"] = "shareNow"
         else: m["publish_at"] = it["due"]
         entry = {"id": it["id"], "channel": ch, "day": today(), "slot": it["slot"], "buffer_post_id": None, "status": "creating", "created": dt.datetime.now(NY).isoformat(timespec="seconds"),
-                 "text_sha": hashlib.sha256(caption_for(m, ch).strip().encode()).hexdigest()[:16], "hashtags_sent": len([w for w in caption_for(m, ch).split() if w.startswith("#")])}
+                 "text_sha": hashlib.sha256(caption_for(m, ch).strip().encode()).hexdigest()[:16], "hashtags_sent": len([w for w in caption_for(m, ch).split() if w.startswith("#")]), "ai_sent": bool(m.get("ai_generated", cfg().get("buffer", {}).get("ai_generated_flag", False)))}
         led.append(entry); save(LEDGER, led)
         try: entry["buffer_post_id"] = buf.create_post(m, ch, public_url(c, mans[it["id"]]), chid); entry["status"] = "scheduled"; print("created", it)
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; alert(f"Buffer refused {it['id']} on {ch}: {e}. Not reposted on the other platform."); print("FAILED", it, e)

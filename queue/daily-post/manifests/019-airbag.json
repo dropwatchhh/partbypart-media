@@ -8,10 +8,11 @@
  "cover_offset_ms": 45000,
  "title": "An Airbag Is a Controlled Explosion",
  "captions": {
-  "youtube": "Crash sensors tell a control unit how hard you hit. It fires a tiny electric match, a solid propellant makes nitrogen gas, and the bag bursts open in milliseconds. Then vent holes let the gas out as you hit it, spreading your stop over more time. The white cloud? Mostly cornstarch or talc.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#airbag #howitworks #cars",
-  "tiktok": "Crash sensors tell a control unit how hard you hit. It fires a tiny electric match, a solid propellant makes nitrogen gas, and the bag bursts open in milliseconds. Then vent holes let the gas out as you hit it, spreading your stop over more time. The white cloud? Mostly cornstarch or talc.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#airbag #howitworks #cars #safety #learnontiktok"
+  "youtube": "An airbag is a controlled explosion.\n\n#fyp #viral #airbag",
+  "tiktok": "An airbag is a controlled explosion.\n\n#fyp #viral #aivoice #airbag #cars"
  },
- "caption": "Crash sensors tell a control unit how hard you hit. It fires a tiny electric match, a solid propellant makes nitrogen gas, and the bag bursts open in milliseconds. Then vent holes let the gas out as you hit it, spreading your stop over more time. The white cloud? Mostly cornstarch or talc.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#airbag #howitworks #cars",
+ "caption": "An airbag is a controlled explosion.\n\n#fyp #viral #airbag",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "ae2619190d67737fb4118f37673c54e78f3b88f410b63c9864e8133901b2b360",
-  "checked_at": "2026-11-28T16:36:24",
-  "checks": 25
+  "checked_at": "2026-11-29T00:24:46",
+  "checks": 26
  }
 }

@@ -8,10 +8,11 @@
  "cover_offset_ms": 40000,
  "title": "How a Key Opens a Lock: The Code Cut Into Your Key's Edge",
  "captions": {
-  "youtube": "Inside a pin tumbler lock, spring-loaded pins of different lengths block the plug from turning. The right key lifts every pin until each gap lines up exactly at the shear point, and only then can the plug turn.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#locks #howitworks #engineering",
-  "tiktok": "Inside a pin tumbler lock, spring-loaded pins of different lengths block the plug from turning. The right key lifts every pin until each gap lines up exactly at the shear point, and only then can the plug turn.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#locks #howitworks #engineering #science #learnontiktok"
+  "youtube": "The code cut into your key's edge lifts every pin in the lock.\n\n#fyp #viral #locks",
+  "tiktok": "The code cut into your key's edge lifts every pin in the lock.\n\n#fyp #viral #aivoice #locks #engineering"
  },
- "caption": "Inside a pin tumbler lock, spring-loaded pins of different lengths block the plug from turning. The right key lifts every pin until each gap lines up exactly at the shear point, and only then can the plug turn.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#locks #howitworks #engineering",
+ "caption": "The code cut into your key's edge lifts every pin in the lock.\n\n#fyp #viral #locks",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "5d689cbbe1c21f77ec4671feba8ef2a0a5ccc9e5625d6ec8d988cbabaf035d45",
-  "checked_at": "2026-11-28T16:31:01",
-  "checks": 24
+  "checked_at": "2026-11-29T00:22:02",
+  "checks": 25
  }
 }

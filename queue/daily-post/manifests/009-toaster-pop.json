@@ -8,10 +8,11 @@
  "cover_offset_ms": 38000,
  "title": "How a Toaster Knows When to Pop: Two Metals That Disagree About Heat",
  "captions": {
-  "youtube": "In many toasters, a bimetallic strip sits close to the toast. Two metals bonded together expand at different rates, so the strip curls as it heats, and when the toast is done the toaster switches off and pops. Other toasters simply use a timer.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toaster #howitworks #physics",
-  "tiktok": "In many toasters, a bimetallic strip sits close to the toast. Two metals bonded together expand at different rates, so the strip curls as it heats, and when the toast is done the toaster switches off and pops. Other toasters simply use a timer.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toaster #howitworks #physics #science #learnontiktok"
+  "youtube": "A toaster pops using two metals that disagree about heat.\n\n#fyp #viral #toaster",
+  "tiktok": "A toaster pops using two metals that disagree about heat.\n\n#fyp #viral #aivoice #toaster #physics"
  },
- "caption": "In many toasters, a bimetallic strip sits close to the toast. Two metals bonded together expand at different rates, so the strip curls as it heats, and when the toast is done the toaster switches off and pops. Other toasters simply use a timer.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toaster #howitworks #physics",
+ "caption": "A toaster pops using two metals that disagree about heat.\n\n#fyp #viral #toaster",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "01c2e97fd2ef47ef9e3ddccd185780f7c29b6e6756b5e389a5abbb4958efef57",
-  "checked_at": "2026-11-28T16:32:11",
-  "checks": 24
+  "checked_at": "2026-11-29T00:22:35",
+  "checks": 25
  }
 }

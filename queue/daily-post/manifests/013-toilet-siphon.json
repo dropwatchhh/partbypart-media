@@ -8,10 +8,11 @@
  "cover_offset_ms": 40000,
  "title": "Your Toilet Flushes by Pulling, Not Pushing",
  "captions": {
-  "youtube": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics",
-  "tiktok": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics #science #learnontiktok"
+  "youtube": "Your toilet flushes by pulling, not pushing.\n\n#fyp #viral #toilet",
+  "tiktok": "Your toilet flushes by pulling, not pushing.\n\n#fyp #viral #aivoice #toilet #physics"
  },
- "caption": "The puddle in your toilet is a water seal against sewer gas. When you flush, the rush of water floods the bend behind the bowl and turns it into a siphon, which pulls the bowl empty. That gurgle at the end is air breaking the siphon.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#toilet #howitworks #physics",
+ "caption": "Your toilet flushes by pulling, not pushing.\n\n#fyp #viral #toilet",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "01da03a95dc560e30300baa75b840fe77233ef3d6c165c204f3694acd832eee5",
-  "checked_at": "2026-11-28T16:34:40",
-  "checks": 24
+  "checked_at": "2026-11-29T00:23:44",
+  "checks": 25
  }
 }

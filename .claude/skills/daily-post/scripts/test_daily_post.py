@@ -276,21 +276,32 @@ class PackTests(unittest.TestCase):
         with self.assertRaises(D.Refuse): D.build_pack("p2.zip", ["009-x"], Path(tmp))
 
 class CaptionTests(unittest.TestCase):
-    POOL = {"generic": ["howitworks"], "categories": ["science", "physics", "chemistry", "engineering"], "stem": ["science", "physics", "chemistry", "engineering"], "educational_popular": ["learnontiktok", "stem"], "banned": ["fyp"], "youtube_count": 3, "tiktok_max": 5}
-    def test_youtube_exactly_three_tiktok_up_to_five_and_topic_first(self):
-        yt = D.pick_hashtags(["microwave", "howitworks", "science", "physics", "engineering"], self.POOL, "youtube"); tt = D.pick_hashtags(["microwave", "howitworks", "science", "physics", "engineering"], self.POOL, "tiktok")
-        self.assertEqual(yt, ["microwave", "howitworks", "science"]); self.assertEqual(len(tt), 5); self.assertEqual(tt[0], "microwave"); self.assertEqual(len(set(tt)), 5)
-    def test_non_stem_topic_gets_no_stem_tag(self):
-        tt = D.pick_hashtags(["cooking", "howitworks"], self.POOL, "tiktok"); self.assertNotIn("stem", tt)
-    def test_caption_text_ends_with_the_hashtag_line_and_has_ai_line(self):
-        cap = D.build_captions({"caption": "Body text.", "hashtags": ["airbag", "cars", "howitworks", "safety"]}, "AI narration: x", self.POOL)
-        for ch in ("youtube", "tiktok"): self.assertTrue(cap[ch]["text"].splitlines()[-1].startswith("#airbag")); self.assertIn("AI narration: x", cap[ch]["text"])
-    def test_the_text_sent_to_buffer_contains_the_hashtags_for_each_platform(self):
+    POOL = {"generic": ["howitworks"], "categories": ["science", "physics", "chemistry", "engineering"], "banned": ["followme"], "youtube_fixed": ["fyp", "viral"], "tiktok_fixed": ["fyp", "viral", "aivoice"]}
+    POST = {"hook": "Your microwave doesn't heat your food. Your food does.", "hashtags": ["microwave", "howitworks", "science", "physics"]}
+    def test_youtube_is_hook_plus_fyp_viral_and_one_topic_tag(self):
+        t = D.build_captions(self.POST, "AI narration: x", self.POOL)["youtube"]["text"]
+        self.assertEqual(t, "Your microwave doesn't heat your food. Your food does.\n\n#fyp #viral #microwave")
+    def test_tiktok_is_hook_plus_fyp_viral_aivoice_and_two_topic_tags(self):
+        t = D.build_captions(self.POST, "AI narration: x", self.POOL)["tiktok"]["text"]
+        self.assertEqual(t.splitlines()[-1], "#fyp #viral #aivoice #microwave #science"); self.assertEqual(len([w for w in t.split() if w.startswith("#")]), 5)
+    def test_no_long_description_and_no_ai_line_unless_a_label_is_needed(self):
+        c = D.build_captions(self.POST, "AI narration: x", self.POOL)
+        for ch in c: self.assertNotIn("AI narration", c[ch]["text"]); self.assertEqual(len(c[ch]["text"].strip().split("\n\n")), 2)
+        c2 = D.build_captions(self.POST, "AI narration: x", self.POOL, ai_label=True); self.assertIn("AI narration: x", c2["youtube"]["text"]); self.assertNotIn("AI narration", c2["tiktok"]["text"])
+    def test_ai_label_rule_only_generic_voice_animated(self):
+        vd = Path(D.ROOT) / "videos" / "007-x"; vd.mkdir(parents=True, exist_ok=True); (Path(D.ROOT) / "channel.json").write_text(json.dumps({"generic_voices": ["am_adam"]}))
+        for cfgv, want in (({"voice": "am_adam"}, False), ({"voice": "cloned_me"}, True), ({"voice": "am_adam", "ai_label": True}, True), ({"voice": "am_adam", "realistic_content": True}, True)):
+            (vd / "config.json").write_text(json.dumps(cfgv)); self.assertEqual(D.ai_label_needed("007-x"), want, cfgv)
+    def test_hook_is_required(self):
+        pj = Path(D.ROOT) / "videos" / "007-x" / "publish"; pj.mkdir(parents=True, exist_ok=True); (pj / "post.json").write_text(json.dumps({"hashtags": ["a"], "caption": "c"}))
+        with self.assertRaises(D.Refuse): D.cmd_captions(type("A", (), {"only": ["007-x"]})())
+    def test_the_text_sent_to_buffer_has_the_hashtags_and_the_flag_follows_the_manifest(self):
         import buffer_schema as S
-        m = mani("001"); m["captions"] = {"youtube": "Body\n\nAI\n\n#a #b #c", "tiktok": "Body\n\nAI\n\n#a #b #c #d #e"}
+        m = mani("001"); m["captions"] = {"youtube": "Hook\n\n#fyp #viral #a", "tiktok": "Hook\n\n#fyp #viral #aivoice #a #b"}; m["ai_generated"] = False
         for ch, n in (("youtube", 3), ("tiktok", 5)):
-            inp = S.build_input({"buffer": {}}, m, ch, "https://u/x.mp4", "c1"); self.assertEqual(len([w for w in inp["text"].split() if w.startswith("#")]), n)
-        self.assertNotEqual(D.plan_hash(C, {"001": m}, [{"id": "001", "channel": "youtube"}]), D.plan_hash(C, {"001": {**m, "captions": {**m["captions"], "youtube": "x"}}}, [{"id": "001", "channel": "youtube"}]))
+            inp = S.build_input({"buffer": {"ai_generated_flag": True}}, m, ch, "https://u/x.mp4", "c1"); self.assertEqual(len([w for w in inp["text"].split() if w.startswith("#")]), n)
+            self.assertIs(inp["metadata"][ch]["isAiGenerated"], False)                                  # the AI toggle is OFF; TikTok keeps #aivoice in the caption
+        m["ai_generated"] = True; self.assertIs(S.build_input({"buffer": {}}, m, "tiktok", "u", "c")["metadata"]["tiktok"]["isAiGenerated"], True)
     def test_status_flags_a_buffer_text_that_lost_its_hashtags(self):
         m = mani("001"); m["captions"] = {"youtube": "Body #a #b #c"}; D.save(D.MANI / "001.json", m); D.save(D.CONFIG, C)
         D.save(D.LEDGER, [{"id": "001", "channel": "youtube", "day": D.today(), "status": "scheduled", "buffer_post_id": "P", "text_sha": D.hashlib.sha256(b"Body #a #b #c").hexdigest()[:16]}])
@@ -299,6 +310,14 @@ class CaptionTests(unittest.TestCase):
                 @staticmethod
                 def post_detail(b, i): return {"status": "sent", "text": "Body", "link": None}
         D.cmd_status(None, FB()); e = D.ledger()[0]; self.assertFalse(e["text_ok"]); self.assertEqual(e["hashtags_in_buffer"], 0)
+    def test_001_confirmation_needs_the_read_back_ai_flag_to_equal_what_was_sent(self):
+        D.save(D.CONFIG, {**C, "auto": {"first_video": "001-microwave"}}); D.save(D.QDIR / "confirmed.json", {})
+        D.save(D.LEDGER, [{"id": "001-microwave", "channel": "youtube", "day": D.today(), "status": "sent", "buffer_post_id": "P", "link": "https://y", "public_check": True, "privacy": "public", "ai_flag": False, "ai_sent": False}])
+        class FB:
+            class S:
+                @staticmethod
+                def post_detail(b, i): return {"status": "sent", "text": None, "link": "https://y"}
+        D.cmd_status(None, FB()); self.assertIn("youtube", D.load(D.QDIR / "confirmed.json"))
 
 class SchemaTests2(unittest.TestCase):
     """Run #9 failed live with: Unknown type "PostSuccess". These tests check every Buffer document against Buffer's published schema."""

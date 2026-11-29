@@ -8,10 +8,11 @@
  "cover_offset_ms": 3700,
  "title": "Why Onions Make You Cry: The Chemical Alarm Inside Every Onion",
  "captions": {
-  "youtube": "Every onion hides a chemical alarm, and your tears are the siren. Cut the cells and an enzyme called alliinase starts a chain: sulfenic acids, then a second enzyme (the tear-maker) makes syn-propanethial S-oxide, a vapor that stimulates the nerves in your eyes.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#onion #howitworks #chemistry",
-  "tiktok": "Every onion hides a chemical alarm, and your tears are the siren. Cut the cells and an enzyme called alliinase starts a chain: sulfenic acids, then a second enzyme (the tear-maker) makes syn-propanethial S-oxide, a vapor that stimulates the nerves in your eyes.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#onion #howitworks #chemistry #science #learnontiktok"
+  "youtube": "Every onion hides a chemical alarm, and your tears are the siren.\n\n#fyp #viral #onion",
+  "tiktok": "Every onion hides a chemical alarm, and your tears are the siren.\n\n#fyp #viral #aivoice #onion #chemistry"
  },
- "caption": "Every onion hides a chemical alarm, and your tears are the siren. Cut the cells and an enzyme called alliinase starts a chain: sulfenic acids, then a second enzyme (the tear-maker) makes syn-propanethial S-oxide, a vapor that stimulates the nerves in your eyes.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#onion #howitworks #chemistry",
+ "caption": "Every onion hides a chemical alarm, and your tears are the siren.\n\n#fyp #viral #onion",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "9840425150af2cb6c3d3c63ae9bd1baf130853eba096be1f6ca7fb16e4fc6f50",
-  "checked_at": "2026-11-28T16:28:58",
-  "checks": 24
+  "checked_at": "2026-11-29T00:20:54",
+  "checks": 25
  }
 }

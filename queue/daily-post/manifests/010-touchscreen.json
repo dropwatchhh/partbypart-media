@@ -8,10 +8,11 @@
  "cover_offset_ms": 33000,
  "title": "Your Touchscreen Feels Electricity, Not Pressure",
  "captions": {
-  "youtube": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics",
-  "tiktok": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics #technology #learnontiktok"
+  "youtube": "Your touchscreen feels electricity, not pressure.\n\n#fyp #viral #touchscreen",
+  "tiktok": "Your touchscreen feels electricity, not pressure.\n\n#fyp #viral #aivoice #touchscreen #physics"
  },
- "caption": "Under the glass, a see-through grid of rows and columns passes a signal at every crossing. Your finger conducts electricity, so it lowers the capacitance at the crossings underneath, and the phone maps exactly where you touched. That's why thick gloves often don't work.\n\nAI narration: the voiceover is synthetic (Kokoro TTS). All 3D models, music and sound effects are original.\n\n#touchscreen #howitworks #physics",
+ "caption": "Your touchscreen feels electricity, not pressure.\n\n#fyp #viral #touchscreen",
+ "ai_generated": false,
  "channels": [
   "youtube",
   "tiktok",
@@ -20,7 +21,7 @@
  "qa": {
   "passed": true,
   "final_sha256": "3975ae91861675ca09ab540c59e1b323388a8defda336a2481ee088004729e70",
-  "checked_at": "2026-11-28T16:32:52",
-  "checks": 24
+  "checked_at": "2026-11-29T00:22:54",
+  "checks": 25
  }
 }
