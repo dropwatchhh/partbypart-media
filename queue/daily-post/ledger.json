@@ -19,9 +19,15 @@
   "day": "2026-11-28",
   "slot": "test",
   "buffer_post_id": "6b0b6dd55e276ead9fe56e43",
-  "status": "scheduled",
+  "status": "sent",
   "created": "2026-11-28T19:12:03-05:00",
   "text_sha": "baf16d807c2d288b",
-  "hashtags_sent": 5
+  "hashtags_sent": 5,
+  "hashtags_in_buffer": 5,
+  "text_ok": true,
+  "link": "https://tiktok.com/@educational_videos11/video/7713379497134804238",
+  "sent_at": "2026-11-29T00:13:47.324Z",
+  "ai_flag": true,
+  "public_check": false
  }
 ]
