@@ -29,5 +29,17 @@
   "sent_at": "2026-11-29T00:13:47.324Z",
   "ai_flag": true,
   "public_check": false
+ },
+ {
+  "id": "003-onion-tears",
+  "channel": "youtube",
+  "day": "2026-11-29",
+  "slot": "2026-11-29T18:00",
+  "buffer_post_id": "6b0c904c29c771e720d77aa9",
+  "status": "scheduled",
+  "created": "2026-11-29T15:51:21-05:00",
+  "text_sha": "84a968c987eb95e6",
+  "hashtags_sent": 3,
+  "ai_sent": false
  }
 ]
