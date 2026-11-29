@@ -1,1 +1,14 @@
-[]
+[
+ {
+  "id": "003-onion-tears",
+  "channel": "youtube",
+  "slot": "2026-11-29T12:00",
+  "due": "2026-11-29T17:00:00.000Z"
+ },
+ {
+  "id": "015-thermos-vacuum",
+  "channel": "youtube",
+  "slot": "2026-11-29T15:00",
+  "due": "2026-11-29T20:00:00.000Z"
+ }
+]
