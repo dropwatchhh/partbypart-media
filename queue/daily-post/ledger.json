@@ -12,5 +12,16 @@
   "privacy": "public",
   "ai_flag": false,
   "public_check": true
+ },
+ {
+  "id": "001-microwave",
+  "channel": "tiktok",
+  "day": "2026-11-28",
+  "slot": "test",
+  "buffer_post_id": "6b0b6dd55e276ead9fe56e43",
+  "status": "scheduled",
+  "created": "2026-11-28T19:12:03-05:00",
+  "text_sha": "baf16d807c2d288b",
+  "hashtags_sent": 5
  }
 ]
