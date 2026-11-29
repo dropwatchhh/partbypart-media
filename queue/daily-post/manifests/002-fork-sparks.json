@@ -1,0 +1,27 @@
+{
+ "id": "002-fork-sparks",
+ "approved_on": "2026-11-29",
+ "asset": "002-fork-sparks.mp4",
+ "sha256": "767ef8ff35152df4b735e3f470e59cc86daf37ca7a5916aa4d628482c729ed31",
+ "size": 43424529,
+ "duration_s": 80.53,
+ "cover_offset_ms": 43800,
+ "title": "Why Does a Fork Spark in the Microwave? (A Spoon Usually Won't)",
+ "captions": {
+  "youtube": "A fork sparks in the microwave. A spoon usually won't. Here's why.\n\n#fyp #viral #microwave",
+  "tiktok": "A fork sparks in the microwave. A spoon usually won't. Here's why.\n\n#fyp #viral #aivoice #microwave #physics"
+ },
+ "caption": "A fork sparks in the microwave. A spoon usually won't. Here's why.\n\n#fyp #viral #microwave",
+ "ai_generated": false,
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "767ef8ff35152df4b735e3f470e59cc86daf37ca7a5916aa4d628482c729ed31",
+  "checked_at": "2026-11-29T02:43:20",
+  "checks": 25
+ }
+}

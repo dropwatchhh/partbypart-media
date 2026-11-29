@@ -1,0 +1,27 @@
+{
+ "id": "017-ballpoint-pen",
+ "approved_on": "2026-11-29",
+ "asset": "017-ballpoint-pen.mp4",
+ "sha256": "8470fada36e3e83119985c16b263bf06e6e4acce882b93bfe4f38eaeca621aee",
+ "size": 18488411,
+ "duration_s": 77.1,
+ "cover_offset_ms": 30000,
+ "title": "Your Pen Needs Gravity to Write",
+ "captions": {
+  "youtube": "Your pen needs gravity to write, here on Earth.\n\n#fyp #viral #ballpointpen",
+  "tiktok": "Your pen needs gravity to write, here on Earth.\n\n#fyp #viral #aivoice #ballpointpen #physics"
+ },
+ "caption": "Your pen needs gravity to write, here on Earth.\n\n#fyp #viral #ballpointpen",
+ "ai_generated": false,
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "8470fada36e3e83119985c16b263bf06e6e4acce882b93bfe4f38eaeca621aee",
+  "checked_at": "2026-11-29T02:40:39",
+  "checks": 27
+ }
+}
