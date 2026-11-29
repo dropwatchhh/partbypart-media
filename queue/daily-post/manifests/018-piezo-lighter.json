@@ -1,0 +1,27 @@
+{
+ "id": "018-piezo-lighter",
+ "approved_on": "2026-11-29",
+ "asset": "018-piezo-lighter.mp4",
+ "sha256": "c0f40ecb434800f619fe90484191be4086075a8f352696e2145feac9987686b3",
+ "size": 10724452,
+ "duration_s": 75.77,
+ "cover_offset_ms": 40000,
+ "title": "Squeeze a Crystal, Get a Spark",
+ "captions": {
+  "youtube": "Squeeze a crystal, get a spark. No battery needed.\n\n#fyp #viral #piezoelectric",
+  "tiktok": "Squeeze a crystal, get a spark. No battery needed.\n\n#fyp #viral #aivoice #piezoelectric #physics"
+ },
+ "caption": "Squeeze a crystal, get a spark. No battery needed.\n\n#fyp #viral #piezoelectric",
+ "ai_generated": false,
+ "channels": [
+  "youtube",
+  "tiktok",
+  "instagram"
+ ],
+ "qa": {
+  "passed": true,
+  "final_sha256": "c0f40ecb434800f619fe90484191be4086075a8f352696e2145feac9987686b3",
+  "checked_at": "2026-11-29T02:39:50",
+  "checks": 28
+ }
+}
