@@ -1,1 +1,19 @@
-{}
+{
+ "release_assets": [
+  "001-microwave.mp4",
+  "003-onion-tears.mp4",
+  "015-thermos-vacuum.mp4",
+  "final.mp4"
+ ],
+ "ready": {
+  "youtube": [
+   "003-onion-tears",
+   "015-thermos-vacuum"
+  ],
+  "tiktok": [
+   "003-onion-tears",
+   "015-thermos-vacuum"
+  ]
+ },
+ "days_ready": 0
+}

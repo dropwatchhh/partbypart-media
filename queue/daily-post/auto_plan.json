@@ -1,1 +1,8 @@
-[]
+[
+ {
+  "id": "001-microwave",
+  "channel": "tiktok",
+  "slot": "test",
+  "test": true
+ }
+]

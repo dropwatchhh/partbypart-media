@@ -4,7 +4,13 @@
   "channel": "youtube",
   "day": "2026-11-28",
   "buffer_post_id": "6b0af298c2294c5dfcd6e685",
-  "status": "scheduled",
-  "created": "2026-11-28T10:26:15-05:00"
+  "status": "sent",
+  "created": "2026-11-28T10:26:15-05:00",
+  "hashtags_in_buffer": 5,
+  "link": "https://www.youtube.com/shorts/uqDlFjdLsQA",
+  "sent_at": "2026-11-28T15:26:18.106Z",
+  "privacy": "public",
+  "ai_flag": false,
+  "public_check": true
  }
 ]
