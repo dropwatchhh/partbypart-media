@@ -226,6 +226,7 @@ class Buffer:
         return k
 
     def call(self, doc, variables):
+        self.calls = getattr(self, "calls", 0) + 1
         if self.transport: return self.transport(doc, variables)
         req = urllib.request.Request(self.c["buffer"]["endpoint"], json.dumps({"query": doc, "variables": variables}).encode(),
                                      {"Content-Type": "application/json", "Authorization": "Bearer " + self._key()})
@@ -491,12 +492,40 @@ def alert(msg):
 def mans_for_status(e): return manifests().get(e["id"])
 
 
+def slot_due(e):
+    """Aware datetime a ledger entry is due (slot key 'YYYY-MM-DDTHH:MM' in New York time), or None for test posts."""
+    sl = e.get("slot", "")
+    if len(sl) == 16 and sl[10] == "T":
+        try: return dt.datetime.fromisoformat(sl).replace(tzinfo=NY)
+        except ValueError: return None
+    return None
+
+
+def needs_poll(e, now):
+    """API budget (Buffer Free: 3,000 requests per 30 days): ask Buffer about a post only after it was due, and at most 6 times; test posts up to 12."""
+    due = slot_due(e); n = e.get("status_polls", 0)
+    if due is not None and now < due + dt.timedelta(minutes=3): return False
+    return n < (12 if due is None else 6) or e.get("link") is None and n < 24
+
+
+def record_budget(calls):
+    """Track Buffer API calls per day (api_budget.json); alert at 80% of the 30-day Free-plan cap (3,000) or a heavy day."""
+    if not calls: return
+    p = QDIR / "api_budget.json"; b = load(p, {}); d = today(); b[d] = b.get(d, 0) + calls
+    for k in sorted(b)[:-35]: b.pop(k)
+    save(p, b); total = sum(v for k, v in b.items() if k >= (dt.date.fromisoformat(d) - dt.timedelta(days=29)).isoformat())
+    if total > 2400: alert(f"API BUDGET: {total} Buffer requests in the last 30 days (Free plan cap 3,000). Slow down polling or ask Buffer for more.")
+    if b[d] > 480: alert(f"API BUDGET: {b[d]} Buffer requests today (Free plan cap 600 per day).")
+
+
 def cmd_status(a, buf=None):
-    """Read-only against Buffer: refresh every unconfirmed ledger entry (status, link, errors) and confirm the 001 posts (live, public evidence, AI flag)."""
-    c, led = cfg(), ledger(); buf = buf or Buffer(c, read_only=True); conf = load(QDIR / "confirmed.json", {})
+    """Read-only against Buffer: refresh unconfirmed ledger entries that are due (status, link, errors) and confirm the 001 posts (live, public evidence, AI flag)."""
+    c, led = cfg(), ledger(); buf = buf or Buffer(c, read_only=True); conf = load(QDIR / "confirmed.json", {}); now = dt.datetime.now(NY)
     for e in led:
         if e["status"] in ("creating", "unknown") or not e.get("buffer_post_id"): continue
+        if not (e["status"] == "sent" and e.get("link") and e.get("public_check") is not True) and not (e["status"] != "sent" and needs_poll(e, now)) and e["status"] != "sent": continue
         if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and (e.get("public_check") is True or e.get("public_checks", 0) >= 12): continue
+        e["status_polls"] = e.get("status_polls", 0) + (0 if e["status"] == "sent" else 1)
         try: d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
         except (Refuse, RuntimeError, KeyError, TypeError) as err:                      # one unreadable post must not stop the others; its ledger entry is left as is, so it is never reposted
             msg = f"status check failed for {e['id']} on {e['channel']}: {str(err)[:160]}"; print("  " + msg)
@@ -514,7 +543,7 @@ def cmd_status(a, buf=None):
         if e.get("text_ok") is False: alert(f"CAPTION MISMATCH: Buffer holds different text than the manifest for {e['id']} on {e['channel']} ({e.get('hashtags_in_buffer')} hashtags in Buffer). Not reposted; the exact text to paste is in the manifest.")
         if e["status"] == "error" and old != "error": alert(f"Buffer reports an ERROR for {e['id']} on {e['channel']}: {e.get('error')}. Not reposted.")
         print(f"  {e['id']} {e['channel']}: {old} -> {e['status']} link={e.get('link')} public_check={e.get('public_check')} privacy={e.get('privacy')} ai={e.get('ai_flag')}")
-    save(LEDGER, led)
+    save(LEDGER, led); record_budget(getattr(buf, "calls", 0))
     first = c.get("auto", {}).get("first_video", "001-microwave")
     for ch in ("youtube", "tiktok"):
         e = next((x for x in led if x["id"] == first and x["channel"] == ch), None)
@@ -532,7 +561,7 @@ def cmd_auto_plan(a, buf=None):
     for n in notes: print("NOTE", n)
     for i in items: print("PLAN", i)
     print(f"stock: {days} day(s) ready; per platform: " + ", ".join(f"{k}={len(v)}" for k, v in ready.items()))
-    if days < 3: alert(f"LOW STOCK: only {days} day(s) of ready videos ({', '.join(f'{k}={len(v)}' for k, v in ready.items())}). Need more rendered+uploaded.")
+    if days < int(A.get("low_stock_days", 3)): alert(f"LOW STOCK: only {days} day(s) of ready videos ({', '.join(f'{k}={len(v)}' for k, v in ready.items())}). Need more rendered+uploaded.")
     _out(count=len(items)); return 0
 
 
@@ -560,7 +589,7 @@ def cmd_auto_publish(a, buf=None):
         except Definite as e: entry["status"] = "error"; entry["note"] = str(e)[:200]; alert(f"Buffer refused {it['id']} on {ch}: {e}. Not reposted on the other platform."); print("FAILED", it, e)
         except Refuse as e: entry["status"] = "unknown"; entry["note"] = str(e)[:200]; alert(f"UNCLEAR result posting {it['id']} on {ch}: {e}. Stopped; reconcile will check Buffer before any retry."); save(LEDGER, led); stopped.add(ch); rc = 3; continue
         save(LEDGER, led)
-    return rc
+    record_budget(getattr(buf, "calls", 0)); return rc
 
 
 def cmd_flag(a, buf=None):
@@ -602,12 +631,16 @@ def validate_documents(S):
 def cmd_validate_schema(a, buf=None):
     """Validate every Buffer document and the createPost input against the LIVE schema (introspection). Needs BUFFER_API_KEY; read-only."""
     import schema_check as SC
+    here = Path(__file__).parent; stamp = hashlib.sha256((here / "buffer_schema.py").read_bytes() + (here / "buffer_schema_snapshot.json").read_bytes()).hexdigest()[:16]
+    done = load(QDIR / "schema_check.json", {})
+    if done.get("stamp") == stamp and done.get("day") == today() and not os.environ.get("FORCE_SCHEMA_CHECK"): print("schema already validated today for these documents"); return 0
     buf = buf or Buffer(cfg(), read_only=True)
     try: S = SC.from_introspection(buf.call(INTROSPECTION, {})["data"])
     except Exception as e: print("live introspection unavailable (" + type(e).__name__ + "); checking against the published reference snapshot only"); S = None
     errs = validate_documents(S or json.loads((Path(__file__).parent / "buffer_schema_snapshot.json").read_text()))
     for e in errs: print("SCHEMA ERROR:", e)
     if errs: alert(f"Buffer GraphQL documents do not match the {'live' if S else 'published'} schema: {errs[0]}"); return 2
+    save(QDIR / "schema_check.json", {"stamp": stamp, "day": today(), "live": bool(S)}); record_budget(getattr(buf, "calls", 0))
     print("all Buffer documents and the createPost input match the " + ("LIVE" if S else "published") + " schema"); return 0
 
 

@@ -404,6 +404,41 @@ class PublicCheckTests(unittest.TestCase):
         import urllib.error as ue; op = self.Op([ue.HTTPError("u", 400, "bad", {}, None), ue.HTTPError("u", 400, "bad", {}, None)])
         self.assertEqual(D.public_check("tiktok", "https://tiktok.com/@a/video/1", op), (False, 400))
 
+class FourADayTests(unittest.TestCase):
+    NY = D.ZoneInfo("America/New_York")
+    def cfg(self):
+        c = json.loads(json.dumps(C)); c["auto"] = {"enabled": True, "owner_approval": "x", "slots": ["12:00", "15:00", "18:00", "21:00"], "daily_per_channel": 4, "start_number": 2, "plan_after": "06:00", "timezone": "America/New_York", "low_stock_days": 3}
+        c["max_per_channel_per_day"] = 4; c["channels"] = {k: {"enabled": True, "daily_enabled": True, "channelId": "X"} for k in ("youtube", "tiktok")}; return c
+    def test_four_slots_in_number_order_on_both_platforms_with_exact_utc_times(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 9)}; assets = {m["asset"]: 10 for m in mans.values()}
+        items, notes, days, ready = D.auto_plan(self.cfg(), mans, [], assets, dt.datetime(2026, 12, 1, 7, 0, tzinfo=self.NY), {"youtube": 1, "tiktok": 1})
+        for ch in ("youtube", "tiktok"): self.assertEqual([i["id"] for i in items if i["channel"] == ch], ["002", "003", "004", "005"])
+        self.assertEqual(sorted({i["due"] for i in items}), ["2026-12-01T17:00:00.000Z", "2026-12-01T20:00:00.000Z", "2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z"])
+        self.assertEqual(days, 1)      # 7 videos / 4 per day
+    def test_never_more_than_four_a_day_even_if_called_again(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 12)}; assets = {m["asset"]: 10 for m in mans.values()}
+        led = [{"id": f"00{i}", "channel": ch, "day": "2026-12-01", "status": "scheduled", "slot": f"2026-12-01T{s}"} for i, s in zip((2, 3, 4, 5), ("12:00", "15:00", "18:00", "21:00")) for ch in ("youtube", "tiktok")]
+        items, _, _, _ = D.auto_plan(self.cfg(), mans, led, assets, dt.datetime(2026, 12, 1, 7, 30, tzinfo=self.NY), {"youtube": 1, "tiktok": 1}); self.assertEqual(items, [])
+    def test_late_start_skips_passed_slots_and_does_not_dump_them(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 9)}; assets = {m["asset"]: 10 for m in mans.values()}
+        items, notes, _, _ = D.auto_plan(self.cfg(), mans, [], assets, dt.datetime(2026, 12, 1, 17, 45, tzinfo=self.NY), {"youtube": 1, "tiktok": 1})       # 18:00 is under 20 min away
+        self.assertEqual(sorted({i["slot"][-5:] for i in items}), ["21:00"]); self.assertTrue(any("skipped" in n for n in notes))
+    def test_status_polls_only_after_the_post_was_due(self):
+        e = {"slot": "2026-12-01T12:00", "status": "scheduled"}
+        self.assertFalse(D.needs_poll(e, dt.datetime(2026, 12, 1, 12, 2, tzinfo=self.NY))); self.assertTrue(D.needs_poll(e, dt.datetime(2026, 12, 1, 12, 5, tzinfo=self.NY)))
+        self.assertFalse(D.needs_poll({**e, "status_polls": 6, "link": "x"}, dt.datetime(2026, 12, 1, 13, 0, tzinfo=self.NY)))
+        self.assertTrue(D.needs_poll({"slot": "test", "status": "scheduled"}, dt.datetime(2026, 12, 1, 1, 0, tzinfo=self.NY)))
+    def test_api_budget_counts_and_alerts_near_the_free_cap(self):
+        D.save(D.QDIR / "api_budget.json", {}); (D.QDIR / "alerts.md").write_text("")
+        D.record_budget(10); D.record_budget(5); self.assertEqual(D.load(D.QDIR / "api_budget.json")[D.today()], 15)
+        D.save(D.QDIR / "api_budget.json", {(dt.date.today() - dt.timedelta(days=3)).isoformat(): 2395}); D.record_budget(30)
+        self.assertIn("API BUDGET", (D.QDIR / "alerts.md").read_text())
+    def test_low_stock_alert_uses_four_a_day(self):
+        (D.QDIR / "alerts.md").write_text(""); D.save(D.CONFIG, self.cfg()); mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 10)}
+        for k, m in mans.items(): D.save(D.MANI / f"{k}.json", m)
+        D.save(D.LEDGER, []); D.save(D.QDIR / "confirmed.json", {"youtube": 1, "tiktok": 1}); D.save(D.PACKS, {})
+        os.environ.pop("GITHUB_TOKEN", None); D.cmd_auto_plan(None); self.assertIn("LOW STOCK", (D.QDIR / "alerts.md").read_text())
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)
