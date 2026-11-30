@@ -467,13 +467,21 @@ def release_assets(c):
     return {a["name"]: a["size"] for a in rel["assets"]} if rel else {}
 
 
-def public_check(channel, link):
-    """Public evidence from the platform's own oEmbed endpoint: it answers 200 only for videos anyone can open. (YouTube also answers for unlisted: the post sets privacy=public explicitly.)"""
+def public_check(channel, link, opener=None):
+    """Public evidence from the platform's own oEmbed endpoint: it answers 200 only for videos anyone can open. Returns (True/False/None, http code or error name).
+    TikTok links come back as tiktok.com/...; oEmbed wants the canonical www.tiktok.com URL, so both forms are tried."""
     ep = {"youtube": "https://www.youtube.com/oembed?format=json&url=", "tiktok": "https://www.tiktok.com/oembed?url="}.get(channel)
-    if not ep or not link: return None
-    try:
-        with urllib.request.urlopen(urllib.request.Request(ep + urllib.parse.quote(link, safe=""), headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r: return r.status == 200
-    except Exception: return False
+    if not ep or not link: return None, "no endpoint"
+    forms = [link] + ([link.replace("https://tiktok.com/", "https://www.tiktok.com/")] if channel == "tiktok" and "://tiktok.com/" in link else [])
+    code = "?"
+    for l in forms:
+        try:
+            with (opener or urllib.request.build_opener()).open(urllib.request.Request(ep + urllib.parse.quote(l, safe=""), headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+                if r.status == 200: return True, 200
+                code = r.status
+        except urllib.error.HTTPError as e: code = e.code
+        except Exception as e: code = type(e).__name__
+    return False, code
 
 
 def alert(msg):
@@ -488,7 +496,7 @@ def cmd_status(a, buf=None):
     c, led = cfg(), ledger(); buf = buf or Buffer(c, read_only=True); conf = load(QDIR / "confirmed.json", {})
     for e in led:
         if e["status"] in ("creating", "unknown") or not e.get("buffer_post_id"): continue
-        if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and e.get("public_check") is not None: continue
+        if e["status"] == "sent" and (e.get("link") or e["channel"] not in ("youtube", "tiktok")) and (e.get("public_check") is True or e.get("public_checks", 0) >= 12): continue
         try: d = buf.S.post_detail(buf, e["buffer_post_id"]) if hasattr(buf.S, "post_detail") else {"status": buf.post_status(e["buffer_post_id"])}
         except (Refuse, RuntimeError, KeyError, TypeError) as err:                      # one unreadable post must not stop the others; its ledger entry is left as is, so it is never reposted
             msg = f"status check failed for {e['id']} on {e['channel']}: {str(err)[:160]}"; print("  " + msg)
@@ -501,7 +509,8 @@ def cmd_status(a, buf=None):
             if e.get("text_sha"): e["text_ok"] = hashlib.sha256(d["text"].strip().encode()).hexdigest()[:16] == e["text_sha"]          # compare with exactly what we sent
         for k_src, k in (("link", "link"), ("sent_at", "sent_at"), ("error", "error"), ("privacy", "privacy"), ("ai", "ai_flag")): 
             if d.get(k_src) is not None: e[k] = d[k_src]
-        if e["status"] == "sent" and e.get("link") and e.get("public_check") is None: e["public_check"] = public_check(e["channel"], e["link"])
+        if e["status"] == "sent" and e.get("link") and e.get("public_check") is not True and e.get("public_checks", 0) < 12:
+            e["public_check"], e["public_check_code"] = public_check(e["channel"], e["link"]); e["public_checks"] = e.get("public_checks", 0) + 1       # re-tested on later runs; a TikTok that stays False needs the owner to look
         if e.get("text_ok") is False: alert(f"CAPTION MISMATCH: Buffer holds different text than the manifest for {e['id']} on {e['channel']} ({e.get('hashtags_in_buffer')} hashtags in Buffer). Not reposted; the exact text to paste is in the manifest.")
         if e["status"] == "error" and old != "error": alert(f"Buffer reports an ERROR for {e['id']} on {e['channel']}: {e.get('error')}. Not reposted.")
         print(f"  {e['id']} {e['channel']}: {old} -> {e['status']} link={e.get('link')} public_check={e.get('public_check')} privacy={e.get('privacy')} ai={e.get('ai_flag')}")
@@ -640,20 +649,29 @@ def cmd_stage(a, buf=None):
     print("staged:", ids or "none"); return 0
 
 
-def cmd_verify_urls(a, buf=None):
+def check_url(op, u, m):
+    try:
+        with op.open(urllib.request.Request(u, headers={"Range": "bytes=0-0"}), timeout=60) as r:
+            ct = r.headers.get("Content-Type", ""); total = (r.headers.get("Content-Range", "") or "").split("/")[-1]
+            if r.status not in (200, 206) or not ct.startswith("video/") or (total.isdigit() and int(total) != m["size"]): raise Refuse(f"URL answered {r.status} {ct} size {total}")
+    except urllib.error.HTTPError as e: raise Refuse(f"URL is not a direct public file yet (HTTP {e.code}; redirects are not allowed)")
+    except (urllib.error.URLError, OSError) as e: raise Refuse("URL not reachable yet: " + type(e).__name__)
+
+
+def cmd_verify_urls(a, buf=None, opener=None, sleep=None, tries=16, wait=15):
+    """GitHub Pages can take a minute or two after `deploy` before the file answers (run #12 failed here once). Retry for ~4 minutes; never post unless the URL is direct, public and the right size."""
+    import time
     c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
     if a.auto: plan = load(QDIR / "auto_plan.json", [])
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *x, **k): return None
-    op = urllib.request.build_opener(NoRedirect)
+    op = opener or urllib.request.build_opener(NoRedirect); sleep = sleep or time.sleep
     for vid in sorted({p["id"] for p in plan}):
-        m = mans[vid]; u = public_url(c, m)
-        try:
-            with op.open(urllib.request.Request(u, headers={"Range": "bytes=0-0"}), timeout=60) as r:
-                ct = r.headers.get("Content-Type", ""); total = (r.headers.get("Content-Range", "") or "").split("/")[-1]
-                if r.status not in (200, 206) or not ct.startswith("video/") or (total.isdigit() and int(total) != m["size"]): raise Refuse(f"{vid}: URL answered {r.status} {ct} size {total}")
-        except urllib.error.HTTPError as e: raise Refuse(f"{vid}: URL is not a direct public file (HTTP {e.code}; redirects are not allowed)")
-        print("ok direct public URL:", u)
+        m = mans[vid]; u = public_url(c, m); last = None
+        for i in range(tries):
+            try: check_url(op, u, m); print(f"ok direct public URL: {u} (attempt {i + 1})"); last = None; break
+            except Refuse as e: last = e; print(f"  waiting for Pages ({i + 1}/{tries}): {e}"); sleep(wait)
+        if last: raise Refuse(f"{vid}: {last}. Nothing was posted.")
     return 0
 
 

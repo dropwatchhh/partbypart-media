@@ -362,6 +362,48 @@ class ResilienceTests(unittest.TestCase):
         self.assertEqual(D.cmd_auto_publish(None, FB()), 3); st = {(e["id"], e["channel"]): e["status"] for e in D.ledger()}
         self.assertEqual(st, {("002", "youtube"): "unknown", ("002", "tiktok"): "scheduled"})                    # 003 on youtube was not attempted
 
+class VerifyUrlTests(unittest.TestCase):
+    class R:
+        def __init__(s, st, ct, rng): s.status = st; s.headers = {"Content-Type": ct, "Content-Range": rng}
+        def __enter__(s): return s
+        def __exit__(s, *a): return False
+    class Op:
+        def __init__(s, outcomes): s.o = list(outcomes); s.n = 0
+        def open(s, req, timeout=0):
+            s.n += 1; x = s.o.pop(0) if s.o else s.o_last
+            if isinstance(x, Exception): raise x
+            return x
+    def setup_plan(self):
+        c = json.loads(json.dumps(C)); c["pages_base_url"] = "https://x.github.io/r"; D.save(D.CONFIG, c); m = mani("002"); m["size"] = 10; D.save(D.MANI / "002.json", m); D.save(D.LEDGER, [])
+        D.save(D.QDIR / "auto_plan.json", [{"id": "002", "channel": "youtube", "slot": "s", "due": "d"}])
+    def args(self): return type("A", (), {"only": None, "auto": True})()
+    def test_retries_until_pages_is_live_then_passes(self):
+        import urllib.error as ue; self.setup_plan()
+        op = self.Op([ue.HTTPError("u", 404, "nf", {}, None), ue.URLError("dns"), self.R(206, "video/mp4", "bytes 0-0/10")]); slept = []
+        self.assertEqual(D.cmd_verify_urls(self.args(), opener=op, sleep=slept.append, tries=5, wait=15), 0); self.assertEqual((op.n, slept), (3, [15, 15]))
+    def test_never_passes_a_redirect_or_wrong_size(self):
+        self.setup_plan(); op = self.Op([]); op.o_last = self.R(206, "video/mp4", "bytes 0-0/999")
+        with self.assertRaises(D.Refuse): D.cmd_verify_urls(self.args(), opener=op, sleep=lambda s: None, tries=3, wait=1)
+        self.assertEqual(op.n, 3)
+
+class PublicCheckTests(unittest.TestCase):
+    class Op:
+        def __init__(s, results): s.r = results; s.urls = []
+        def open(s, req, timeout=0):
+            s.urls.append(req.full_url); x = s.r.pop(0)
+            if isinstance(x, Exception): raise x
+            return x
+    class R:
+        status = 200
+        def __enter__(s): return s
+        def __exit__(s, *a): return False
+    def test_tiktok_tries_the_canonical_www_form_too(self):
+        import urllib.error as ue; op = self.Op([ue.HTTPError("u", 404, "nf", {}, None), self.R()])
+        ok, code = D.public_check("tiktok", "https://tiktok.com/@a/video/1", op); self.assertEqual((ok, code), (True, 200)); self.assertIn("www.tiktok.com%2F%40a", op.urls[1])
+    def test_a_private_video_stays_false_with_its_code(self):
+        import urllib.error as ue; op = self.Op([ue.HTTPError("u", 400, "bad", {}, None), ue.HTTPError("u", 400, "bad", {}, None)])
+        self.assertEqual(D.public_check("tiktok", "https://tiktok.com/@a/video/1", op), (False, 400))
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)
