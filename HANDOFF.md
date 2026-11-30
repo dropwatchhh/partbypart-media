@@ -6,6 +6,9 @@ It was written from the repo and the working history of the previous session. Wh
 
 ---------------------------------------------------------------------------------------------------------------------------------
 
+## 00. CHANGE OF PLAN (2026-11-30): read before anything else
+The owner switched the channel to **original fan-made stories inspired by GTA 6's world** (mystery, horror, urban legends), each with a new original town, in the *same* look/voice/sound/captions/timing/format. **The daily posting schedule is OFF and nothing may be posted** until the owner turns it on (`queue/daily-post/config.json` `auto.enabled=false`; cron removed in the workflow). Rules, checked facts and caption format: `.claude/skills/gta6-fan-stories/SKILL.md`; four story ideas + town stills awaiting approval: `.claude/skills/gta6-fan-stories/ideas/stories_v1.md`, `video-towns/Towns.tsx`. The 4-a-day plan below describes the posting system when it is switched back on. Explainer videos 001-019 exist; 020-023 renders were paused.
+
 ## 0. Read this first (60 seconds)
 
 **The channel:** "Part by Part": vertical 1080x1920, 30 fps, 70-90 s low-poly 3D explainers about everyday objects ("a machine built part by part"),

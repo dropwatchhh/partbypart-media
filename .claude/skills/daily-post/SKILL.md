@@ -30,3 +30,6 @@ Files: `scripts/daily_post.py` (all logic, stdlib only), `scripts/buffer_schema.
 - Still unverified: TikTok **public** visibility through Buffer; that Buffer accepts the Pages URL; that `contents: read` lists a DRAFT release for the Actions token
   (docs: only users with push access see drafts; if the dry run `fetch` says release not found, change the `stage` job to `contents: write`).
 - A Buffer personal API key is account-wide (no per-channel scope). Treat the secret accordingly; rotate it in Buffer > Settings > API if exposed.
+
+## Theme change 2026-11-30
+The channel's content is changing to original fan-made GTA 6-inspired stories; see `.claude/skills/gta6-fan-stories/SKILL.md` (rules, facts, caption format). **The daily schedule is OFF** (`auto.enabled=false`, cron removed); do not turn it on or post anything until the owner says so.
