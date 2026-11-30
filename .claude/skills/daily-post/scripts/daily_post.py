@@ -358,20 +358,23 @@ def auto_plan(c, mans, led, assets, now, confirmed):
     for ch in c["channels"]:
         if c["channels"][ch].get("paused"): notes.append(f"{ch}: PAUSED after repeated platform flags")
         elif c["channels"][ch].get("daily_enabled") and not confirmed.get(ch): notes.append(f"{ch}: daily posting waits for its 001 post to be confirmed")
-    chosen = {}
-    if now.time() >= plan_after:
+    look = int(A.get("lookahead_days", 0))       # GitHub cron runs can be hours apart: plan tomorrow's slots too, so one missed run never loses a slot
+    for off in range(look + 1):
+        d = day + dt.timedelta(days=off)
+        if off == 0 and now.time() < plan_after: continue
         for i, s in enumerate(A.get("slots", ["12:00", "15:00", "18:00"])[:per_day]):
-            hh, mm = map(int, s.split(":")); due = dt.datetime.combine(day, dt.time(hh, mm), tz); key = f"{day}T{s}"
+            hh, mm = map(int, s.split(":")); due = dt.datetime.combine(d, dt.time(hh, mm), tz); key = f"{d}T{s}"
             for ch in live_channels:
                 if any(e["channel"] == ch and e.get("slot") == key for e in led): continue                   # this slot is already done on this platform
-                if sum(1 for e in led if e["channel"] == ch and e["day"] == str(day) and e["status"] != "error") + sum(1 for x in items if x["channel"] == ch and not x.get("test")) >= min(cap, per_day): continue
-                if due <= now + dt.timedelta(minutes=int(A.get("min_lead_minutes", 20))): notes.append(f"{ch} {s}: slot already too close or past; skipped (no catch-up posts)"); continue
+                on_day = sum(1 for e in led if e["channel"] == ch and (e.get("slot", "")[:10] or e["day"]) == str(d) and e["status"] != "error") + sum(1 for x in items if x["channel"] == ch and not x.get("test") and x["slot"][:10] == str(d))
+                if on_day >= min(cap, per_day): continue                                                      # never more than 4 a day per platform
+                if due <= now + dt.timedelta(minutes=int(A.get("min_lead_minutes", 20))): notes.append(f"{ch} {key}: slot already too close or past; skipped (no catch-up posts)"); continue
                 taken = {x["id"] for x in items if x["channel"] == ch}
                 for vid in sorted(mans, key=vnum):
                     why = eligible(c, mans[vid], ch, led, assets, confirmed)
                     if vid in taken or why: continue
                     items.append({"id": vid, "channel": ch, "slot": key, "due": due.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}); break
-                else: notes.append(f"{ch} {s}: no eligible video; slot skipped (no filler)")
+                else: notes.append(f"{ch} {key}: no eligible video; slot skipped (no filler)")
     # 3. stock: eligible, unposted, in number order, per platform
     ready = {ch: [v for v in mans if eligible(c, mans[v], ch, led, assets, confirmed) is None] for ch in c["channels"] if c["channels"][ch].get("enabled")}
     days = min((len(v) // max(1, per_day) for v in ready.values()), default=0)
@@ -547,7 +550,7 @@ def cmd_status(a, buf=None):
     first = c.get("auto", {}).get("first_video", "001-microwave")
     for ch in ("youtube", "tiktok"):
         e = next((x for x in led if x["id"] == first and x["channel"] == ch), None)
-        ok = bool(e and e["status"] == "sent" and e.get("link") and e.get("public_check") is True and e.get("ai_flag") == bool(e.get("ai_sent", False)) and (ch != "youtube" or e.get("privacy") == "public"))
+        ok = bool(e and e["status"] == "sent" and e.get("link") and e.get("public_check") is True and (e.get("ai_sent") is None or e.get("ai_flag") == bool(e["ai_sent"])) and (ch != "youtube" or e.get("privacy") == "public"))
         if ok and not conf.get(ch): conf[ch] = {"video": first, "link": e["link"], "at": dt.datetime.now(NY).isoformat(timespec="minutes")}; alert(f"{ch}: {first} CONFIRMED live and public ({e['link']}); daily posting may start.")
     save(QDIR / "confirmed.json", conf); return 0
 
@@ -691,8 +694,8 @@ def check_url(op, u, m):
     except (urllib.error.URLError, OSError) as e: raise Refuse("URL not reachable yet: " + type(e).__name__)
 
 
-def cmd_verify_urls(a, buf=None, opener=None, sleep=None, tries=16, wait=15):
-    """GitHub Pages can take a minute or two after `deploy` before the file answers (run #12 failed here once). Retry for ~4 minutes; never post unless the URL is direct, public and the right size."""
+def cmd_verify_urls(a, buf=None, opener=None, sleep=None, tries=48, wait=15):
+    """GitHub Pages can take a minute or two after `deploy` before the file answers (run #12 failed here once). Retry for ~12 minutes; never post unless the URL is direct, public and the right size."""
     import time
     c, mans, led = cfg(), manifests(), ledger(); plan, _ = make_plan(c, mans, led, only=a.only)
     if a.auto: plan = load(QDIR / "auto_plan.json", [])
@@ -704,7 +707,7 @@ def cmd_verify_urls(a, buf=None, opener=None, sleep=None, tries=16, wait=15):
         for i in range(tries):
             try: check_url(op, u, m); print(f"ok direct public URL: {u} (attempt {i + 1})"); last = None; break
             except Refuse as e: last = e; print(f"  waiting for Pages ({i + 1}/{tries}): {e}"); sleep(wait)
-        if last: raise Refuse(f"{vid}: {last}. Nothing was posted.")
+        if last: alert(f"verify-urls FAILED for {vid} after {tries} tries ({tries * wait // 60} min): {last}. Nothing was posted; the next run retries."); raise Refuse(f"{vid}: {last}. Nothing was posted.")
     return 0
 
 

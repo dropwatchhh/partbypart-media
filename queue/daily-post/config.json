@@ -44,9 +44,10 @@
   ],
   "daily_per_channel": 4,
   "start_number": 2,
-  "plan_after": "06:00",
+  "plan_after": "00:00",
   "min_lead_minutes": 20,
   "first_video": "001-microwave",
-  "low_stock_days": 3
+  "low_stock_days": 3,
+  "lookahead_days": 1
  }
 }

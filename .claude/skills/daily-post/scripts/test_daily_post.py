@@ -439,6 +439,48 @@ class FourADayTests(unittest.TestCase):
         D.save(D.LEDGER, []); D.save(D.QDIR / "confirmed.json", {"youtube": 1, "tiktok": 1}); D.save(D.PACKS, {})
         os.environ.pop("GITHUB_TOKEN", None); D.cmd_auto_plan(None); self.assertIn("LOW STOCK", (D.QDIR / "alerts.md").read_text())
 
+class LookAheadTests(unittest.TestCase):
+    NY = D.ZoneInfo("America/New_York")
+    def cfg(self):
+        c = FourADayTests().cfg(); c["auto"]["lookahead_days"] = 1; c["auto"]["plan_after"] = "00:00"; return c
+    def test_evening_run_schedules_tomorrows_four_slots_in_order(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 12)}; assets = {m["asset"]: 10 for m in mans.values()}
+        items, notes, _, _ = D.auto_plan(self.cfg(), mans, [], assets, dt.datetime(2026, 12, 1, 22, 0, tzinfo=self.NY), {"youtube": 1, "tiktok": 1})
+        yt = [(i["slot"], i["id"]) for i in items if i["channel"] == "youtube"]
+        self.assertEqual(yt, [("2026-12-02T12:00", "002"), ("2026-12-02T15:00", "003"), ("2026-12-02T18:00", "004"), ("2026-12-02T21:00", "005")])
+    def test_two_day_window_never_exceeds_four_per_day_and_keeps_number_order(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 20)}; assets = {m["asset"]: 10 for m in mans.values()}
+        items, _, _, _ = D.auto_plan(self.cfg(), mans, [], assets, dt.datetime(2026, 12, 1, 7, 0, tzinfo=self.NY), {"youtube": 1, "tiktok": 1})
+        yt = [i for i in items if i["channel"] == "youtube"]; self.assertEqual(len(yt), 8)
+        from collections import Counter; self.assertEqual(set(Counter(i["slot"][:10] for i in yt).values()), {4}); self.assertEqual([i["id"] for i in yt], [f"{n:03d}" for n in range(2, 10)])
+    def test_already_planned_slots_are_not_planned_again_next_run(self):
+        mans = {f"{i:03d}": mani(f"{i:03d}") for i in range(2, 20)}; assets = {m["asset"]: 10 for m in mans.values()}
+        first, _, _, _ = D.auto_plan(self.cfg(), mans, [], assets, dt.datetime(2026, 12, 1, 7, 0, tzinfo=self.NY), {"youtube": 1, "tiktok": 1})
+        led = [{"id": i["id"], "channel": i["channel"], "day": "2026-12-01", "slot": i["slot"], "status": "scheduled"} for i in first]
+        again, _, _, _ = D.auto_plan(self.cfg(), mans, led, assets, dt.datetime(2026, 12, 1, 7, 30, tzinfo=self.NY), {"youtube": 1, "tiktok": 1}); self.assertEqual(again, [])
+    def test_verify_failure_is_written_to_alerts(self):
+        (D.QDIR / "alerts.md").write_text(""); VerifyUrlTests().setup_plan(); op = VerifyUrlTests.Op([]); op.o_last = VerifyUrlTests.R(404, "text/html", "")
+        with self.assertRaises(D.Refuse): D.cmd_verify_urls(VerifyUrlTests().args(), opener=op, sleep=lambda s: None, tries=2, wait=1)
+        self.assertIn("verify-urls FAILED", (D.QDIR / "alerts.md").read_text())
+
+class LegacyConfirmTest(unittest.TestCase):
+    def test_tiktok_001_is_confirmed_by_the_public_check_when_the_old_entry_has_no_ai_sent(self):
+        D.save(D.CONFIG, {**C, "auto": {"first_video": "001-microwave"}}); D.save(D.QDIR / "confirmed.json", {}); (D.QDIR / "alerts.md").write_text("")
+        D.save(D.LEDGER, [{"id": "001-microwave", "channel": "tiktok", "day": "2026-11-28", "slot": "test", "status": "sent", "buffer_post_id": "P", "link": "https://tiktok.com/@a/video/1", "public_check": True, "ai_flag": True}])
+        class FB:
+            class S:
+                @staticmethod
+                def post_detail(b, i): return {"status": "sent", "text": None, "link": "https://tiktok.com/@a/video/1"}
+        D.cmd_status(None, FB()); self.assertIn("tiktok", D.load(D.QDIR / "confirmed.json"))
+    def test_a_flag_that_differs_from_what_was_sent_is_not_confirmed(self):
+        D.save(D.CONFIG, {**C, "auto": {"first_video": "001-microwave"}}); D.save(D.QDIR / "confirmed.json", {})
+        D.save(D.LEDGER, [{"id": "001-microwave", "channel": "tiktok", "day": "2026-11-28", "slot": "test", "status": "sent", "buffer_post_id": "P", "link": "https://tiktok.com/@a/video/1", "public_check": True, "ai_flag": True, "ai_sent": False}])
+        class FB:
+            class S:
+                @staticmethod
+                def post_detail(b, i): return {"status": "sent", "text": None, "link": "https://tiktok.com/@a/video/1"}
+        D.cmd_status(None, FB()); self.assertNotIn("tiktok", D.load(D.QDIR / "confirmed.json"))
+
 class RootTest(unittest.TestCase):
     def test_default_root_is_repo_root(self):
         r = subprocess.run([sys.executable, "-c", "import os,sys;os.environ.pop('DAILY_POST_ROOT',None);sys.path.insert(0,%r);import daily_post as D;print(D.ROOT)" % str(Path(__file__).parent)], capture_output=True, text=True)
