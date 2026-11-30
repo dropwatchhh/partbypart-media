@@ -200,7 +200,7 @@ class WorkflowPermissionTests(unittest.TestCase):
     def test_workflow_cannot_be_triggered_by_a_push_or_pr(self):
         import yaml
         wf = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "daily-post.yml"; on = yaml.safe_load(wf.read_text()).get("on") or yaml.safe_load(wf.read_text()).get(True)
-        self.assertEqual(sorted(on), ["schedule", "workflow_dispatch"])                  # no push / pull_request trigger, ever
+        self.assertNotIn("push", on); self.assertNotIn("pull_request", on); self.assertIn("workflow_dispatch", on)      # no push / pull_request trigger, ever; schedule is OFF by owner decision (2026-11-30)
 
 class AutoPlanTests(unittest.TestCase):
     NY = D.ZoneInfo("America/New_York")

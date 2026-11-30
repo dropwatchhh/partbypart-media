@@ -9,8 +9,7 @@ on:
       action:             { description: "publish = plan/post   |   cleanup = check Buffer, drop videos that are sent   |   reconcile = resolve an unknown post", default: "publish", type: choice, options: [publish, cleanup, reconcile, channels, auto, status] }
       approved_plan:      { description: "PLAN HASH the owner approved in chat (live runs post exactly that batch, nothing else)", default: "" }
       live:               { description: "true = really post (default false = dry run)", default: "false" }
-  schedule:
-    - cron: "7,37 * * * *"                 # every 30 min (UTC). The `auto` jobs decide in code whether anything is due in America/New_York time (DST-safe).
+  # schedule: OFF (owner 2026-11-30: keep the daily schedule off). To turn it back on, restore:  schedule: [{ cron: "7,37 * * * *" }]  and set queue/daily-post/config.json auto.enabled = true
 permissions: {}                           # every job below asks only for what it needs
 concurrency: { group: daily-post, cancel-in-progress: false }
 env:
