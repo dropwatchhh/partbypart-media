@@ -9,7 +9,7 @@ It was written from the repo and the working history of the previous session. Wh
 ## 0. Read this first (60 seconds)
 
 **The channel:** "Part by Part": vertical 1080x1920, 30 fps, 70-90 s low-poly 3D explainers about everyday objects ("a machine built part by part"),
-synthetic narration, one-word captions. Goal: **post 3 videos a day, automatically, to YouTube Shorts and TikTok**, with the owner uploading videos
+synthetic narration, one-word captions. Goal: **post 4 videos a day (12:00, 15:00, 18:00, 21:00 America/New_York), automatically, to YouTube Shorts and TikTok**, with the owner uploading videos
 to GitHub at most once a month. Instagram is to be added later. Everything must stay **free**.
 
 **Two places hold the work. Only one of them is on GitHub.**
@@ -23,7 +23,7 @@ to GitHub at most once a month. Instagram is to be added later. Everything must 
 1. Check whether `/home/user/faceless-channel` exists. If yes, ask the owner for a private GitHub repo to back it up (section 13). If no, you must rebuild it from sections 3-8; the posting side (section 7) is intact in the repo.
 2. Read section 1 (the owner's rules). They are strict.
 3. Read `queue/daily-post/alerts.md` and `queue/daily-post/stock.json` in `partbypart-media` (written by the workflow): they say what posted, what failed, and how many days of videos are ready.
-4. Warn the owner **before** ready stock drops under 3 days (9 videos).
+4. Warn the owner **before** ready stock drops under 3 days (12 videos at 4 a day).
 
 ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -54,10 +54,10 @@ to GitHub at most once a month. Instagram is to be added later. Everything must 
 **Decisions already made by the owner (do not reopen)**
 - **No "Lil D" host character** (a photoreal 3D host was explored with Blender + MPFB and cancelled). **No signature sound** (cancelled). Videos use the plain generated background music.
 - Voice: Kokoro `am_adam` at 1.15x, generic synthetic voice, never a clone or imitation of a real person.
-- Posting times: 12:00, 15:00, 18:00 America/New_York, 3 videos/day, YouTube + TikTok, starting from video 002 in number order.
+- Posting times (changed 2026-11-30): 12:00, 15:00, 18:00 and 21:00 America/New_York, **4 videos/day on BOTH YouTube and TikTok**, starting from video 002 in number order. Before that it was 3 a day.
 - Captions (format of 2026-11-29): ONE short hook line under 80 characters, then hashtags only. YouTube: `#fyp #viral` + 1 topic tag. TikTok: `#fyp #viral #aivoice` + 2 topic tags. No long description. AI toggles OFF and no AI-narration line, **only** for clearly animated videos with a generic non-cloned voice (see section 9).
 - Videos must be kept small on new renders (CRF 22 after a frame check) without hurting quality.
-- Target: stay up to 21 days (63 videos) ahead if possible; 6 videos/day production; ready stock warnings under 3 days.
+- Target: stay up to 21 days (84 videos at 4/day) ahead if possible; at least 4 quality videos/day of production (6 was the earlier target); ready-stock warnings under 3 days (12 videos).
 
 ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -220,6 +220,7 @@ Use `SendUserFile` with the exact upload name. To keep a source-clean name, send
 `tools/DAILY_RUN.md` describes it. Current reality: the nightly task still says "build 4 videos"; the owner wants 6/day and a 21-day lead. Update the scheduled prompt with `update_trigger` when appropriate.
 
 ### 6.7 Resumable background helpers (live in `scratch-tests/`, untracked; recreate them)
+- `resume2.sh <id>` (the best one): fully resumable build: TTS/QC/data only when narration or cues are newer than `data.json`, renders only MISSING or STALE scenes, then mix, finalize, QA gate. Launch two at a time: `nohup setsid bash -c 'for id in A B; do scratch-tests/resume2.sh $id > scratch-tests/r2_$id.log 2>&1; done' >/dev/null 2>&1 &`.
 - `resume.sh <id> <comp> [scenes...]`: renders only scenes older than `video/src/videos/<comp>/data.json` (or the forced ones) with `render_scenes.py`, then `mix_audio.py`, `finalize.py`, `qa_gate.py`.
 - `chain.sh <wait-log|none> <id>...`: waits for a running render to finish, then runs `make_video.sh` + `qa_gate.py` for each id sequentially, logging to `scratch-tests/chain.log`.
 - `regate.sh`: reruns the gate over all prepared videos after a gate-rule change.
@@ -235,7 +236,7 @@ Use `SendUserFile` with the exact upload name. To keep a source-clean name, send
 - Secret: `BUFFER_API_KEY` (repo secret; the owner adds it; Buffer key creation: buffer.com > Settings > API). The only place it is read is the workflow env.
 
 ### 7.2 Configuration (`queue/daily-post/config.json`)
-`pages_base_url`, `release_name`, `max_per_channel_per_day`, `auto` (enabled, owner_approval text, timezone, slots 12:00/15:00/18:00, daily_per_channel 3, start_number 2, plan_after 06:00, min_lead_minutes 20, first_video), `buffer` (endpoint, `schema_verified`, mode, `ai_generated_flag` false, `youtube_category_id` 28, `organization_id`), `channels` (youtube/tiktok enabled with Buffer channel ids and names; instagram disabled). Channel ids and org id are in the file (they are not secret).
+`pages_base_url`, `release_name`, `max_per_channel_per_day`, `auto` (enabled, owner_approval text, timezone, slots 12:00/15:00/18:00/21:00, daily_per_channel 4, start_number 2, plan_after 06:00, min_lead_minutes 20, low_stock_days 3, first_video), `buffer` (endpoint, `schema_verified`, mode, `ai_generated_flag` false, `youtube_category_id` 28, `organization_id`), `channels` (youtube/tiktok enabled with Buffer channel ids and names; instagram disabled). Channel ids and org id are in the file (they are not secret).
 
 ### 7.3 Safeguards implemented and tested
 - Only manifests with `approved_on` and a **QA record that matches the exact file checksum** are planned. Unknown/failed = skipped.
@@ -248,6 +249,11 @@ Use `SendUserFile` with the exact upload name. To keep a source-clean name, send
 
 ### 7.4 ZIP packs (unproven)
 `daily_post.py pack` builds a store-only ZIP of manifest-matching videos and registers it in `queue/daily-post/packs.json` (`verified: null`). The workflow's `pack-verify` downloads it once, checks every member's size and sha256, sets `verified`; only then are members usable (`merged_assets`, extracted at fetch time). A 51 MB `pack-test.zip` (014, 015, 016) was built and sent to the owner but **never uploaded**, so this path is untested. Plan: monthly packs of ~30 videos (about 0.5 GB at the new size), the owner uploads 3 files a month. Ask the owner to test one pack before relying on it. Whether a 0.5 GB file can be sent through chat to the iPad is also unproven.
+
+### 7.4b Buffer and platform limits at 4 a day (checked 2026-11-30)
+- Posts per platform per day are capped at 4 in code (`max_per_channel_per_day`); Buffer's `dailyPostingLimits` is checked before every post.
+- Buffer Free API limits: 150 requests/15 min, 600/day, **3,000 per 30 days** (account-wide). Each post costs about 4 requests (limits check, createPost, 1-2 status reads), so 8 posts/day is about 32/day, roughly 1,000/month. To stay inside the cap the code (a) polls a post only after it was due (+3 min) and at most 6 times, (b) validates the schema against the live API at most once a day, (c) counts calls in `queue/daily-post/api_budget.json` and writes an alert at 80% of the 30-day cap or 480/day. Never poll every run.
+- TikTok via Buffer: up to 25 posts per 24 h per Buffer help (4 is far below); Buffer's free queue holds 10 posts per channel and only the current day is scheduled in advance (at most 4 pending per channel). YouTube posting limits are enforced by `dailyPostingLimits` (not published as a number): the code refuses a post if Buffer says the channel is at its limit.
 
 ### 7.5 What is verified live
 YouTube: 001 posted publicly through Buffer (read back: sent, public, 5 hashtags in the text). TikTok: 001 test post created ("scheduled" at last read). `createPost`, `dailyPostingLimits`, `channels`, the status query (after the fix) work. Everything about TikTok **visibility** is unverified: Buffer exposes no visibility setting; check with the public oEmbed result and the owner.
@@ -311,7 +317,7 @@ Never edit a check right after a video fails it to make it pass (the environment
 1. **Back up the workspace** (section 13). Everything else depends on it.
 2. Confirm 001 on TikTok: status `sent`, link, public (oEmbed), caption/AI flag as sent. The first TikTok post used the older caption and AI toggle; give the owner the exact text to edit by hand.
 3. Owner uploads 002-019 (exact names) to the draft release; delete the stray `final.mp4`. Test one ZIP pack (`pack-test.zip`) before using packs.
-4. **Produce videos 024+ at about 6/day** with the same gate (each: topic, sourced script, hook + hashtags in post.json, composition, cues, render at CRF 22, gate). Honest estimate from the previous session: 6/day is the quality ceiling; 8+ risks near-copies. Producing 72 more videos reaches a 30-day stock in about 24 days at 6/day (days = 72/(P-3)). Usage limits of the plan may interrupt: tell the owner.
+4. **Produce videos 024+ at about 6/day** with the same gate (each: topic, sourced script, hook + hashtags in post.json, composition, cues, render at CRF 22, gate). Honest estimate from the previous session: 6/day is the quality ceiling; 8+ risks near-copies. At 4 posts a day the stock only grows by (videos made per day - 4): reaching 30 days (120 videos at 4/day) needs far more than 4/day (days = needed/(P-4)). At exactly 4/day the lead never grows. Usage limits of the plan may interrupt: tell the owner.
 5. 020-023: finish renders and gates (run `chain.sh`/`resume.sh`), then run `/viral-panel` and revise a video with hook score < 6 or fewer than 4/6 stopping, up to 2 rounds (the panel is simulated; real data wins).
 6. **Thumbnails:** the owner asked for a unique vertical thumbnail per unposted video in the layout of a screenshot that **never reached the session**; ask for it again. Because Buffer cannot set a Shorts cover and TikTok takes only a frame offset, the fallback is to bake the thumbnail into the video as a frame, rerun QA, keep posting. YouTube's API (`thumbnails.set`, supports Shorts since Nov 2026) needs a Google OAuth app: too heavy for an iPad, not built.
 7. **Monthly pack routine:** from the point stock is caught up, deliver each next month's pack at least 7 days early with a reminder date (use `send_later`/`create_trigger`), offer two months at once when possible. Not set up.
