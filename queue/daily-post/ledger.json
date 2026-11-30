@@ -36,10 +36,17 @@
   "day": "2026-11-29",
   "slot": "2026-11-29T18:00",
   "buffer_post_id": "6b0c904c29c771e720d77aa9",
-  "status": "scheduled",
+  "status": "sent",
   "created": "2026-11-29T15:51:21-05:00",
   "text_sha": "84a968c987eb95e6",
   "hashtags_sent": 3,
-  "ai_sent": false
+  "ai_sent": false,
+  "hashtags_in_buffer": 3,
+  "text_ok": true,
+  "link": "https://www.youtube.com/shorts/nm1cSl9qJRM",
+  "sent_at": "2026-11-29T23:00:23.251Z",
+  "privacy": "public",
+  "ai_flag": false,
+  "public_check": true
  }
 ]
