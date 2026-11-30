@@ -28,7 +28,9 @@
   "link": "https://tiktok.com/@educational_videos11/video/7713379497134804238",
   "sent_at": "2026-11-29T00:13:47.324Z",
   "ai_flag": true,
-  "public_check": false
+  "public_check": true,
+  "public_check_code": 200,
+  "public_checks": 1
  },
  {
   "id": "003-onion-tears",
