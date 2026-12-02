@@ -9,3 +9,4 @@
 - 2026-12-01T02:54-05:00 tiktok: 001-microwave CONFIRMED live and public (https://tiktok.com/@educational_videos11/video/7713379497134804238); daily posting may start.
 - 2026-12-01T02:54-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=1, tiktok=2). Need more rendered+uploaded.
 - 2026-12-01T03:07-05:00 verify-urls FAILED for 003-onion-tears after 48 tries (12 min): URL is not a direct public file yet (HTTP 404; redirects are not allowed). Nothing was posted; the next run retries.
+- 2026-12-02T00:43-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=1, tiktok=2). Need more rendered+uploaded.
