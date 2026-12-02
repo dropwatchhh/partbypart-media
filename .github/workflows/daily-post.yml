@@ -148,6 +148,8 @@ jobs:
     permissions: { contents: write }       # lists/downloads the private draft release only
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }                # NOT the trigger commit: auto-plan commits auto_plan.json AFTER the run started (stale plan => nothing staged => verify-urls 404, runs #15/#16)
+      - run: git pull -q origin main
       - env: { GITHUB_TOKEN: "${{ github.token }}" }
         run: |
           $PY fetch --auto --out media_in

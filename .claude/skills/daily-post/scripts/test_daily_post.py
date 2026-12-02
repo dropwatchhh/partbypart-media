@@ -197,6 +197,11 @@ class WorkflowPermissionTests(unittest.TestCase):
         for n in ("deploy", "cleanup-deploy", "auto-deploy"): self.assertEqual(self.jobs[n]["permissions"], {"pages": "write", "id-token": "write"})
         for n in ("plan", "channels"): self.assertEqual(self.jobs[n]["permissions"], {"contents": "read"})
         self.assertEqual(self.jobs["stage"]["permissions"], {"contents": "write"})        # nothing else (no pages, no id-token)
+    def test_jobs_that_read_the_plan_check_out_the_latest_main(self):
+        # runs #15/#16: auto-stage used the trigger commit, so it saw a stale auto_plan.json, staged nothing, and verify-urls got HTTP 404
+        for n in ("auto-stage", "auto-publish"):
+            steps = self.jobs[n]["steps"]; co = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout"))
+            self.assertEqual((co.get("with") or {}).get("ref"), "main", n); self.assertTrue(any("git pull" in str(s.get("run", "")) for s in steps), n)
     def test_workflow_cannot_be_triggered_by_a_push_or_pr(self):
         import yaml
         wf = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "daily-post.yml"; on = yaml.safe_load(wf.read_text()).get("on") or yaml.safe_load(wf.read_text()).get(True)
