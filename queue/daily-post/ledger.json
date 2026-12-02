@@ -50,5 +50,41 @@
   "privacy": "public",
   "ai_flag": false,
   "public_check": true
+ },
+ {
+  "id": "015-thermos-vacuum",
+  "channel": "youtube",
+  "day": "2026-12-02",
+  "slot": "2026-12-02T12:00",
+  "buffer_post_id": "6b0fb0404d8d8b8a7369ce42",
+  "status": "scheduled",
+  "created": "2026-12-02T00:44:31-05:00",
+  "text_sha": "cd88a1ffb7fde231",
+  "hashtags_sent": 3,
+  "ai_sent": false
+ },
+ {
+  "id": "003-onion-tears",
+  "channel": "tiktok",
+  "day": "2026-12-02",
+  "slot": "2026-12-02T12:00",
+  "buffer_post_id": "6b0fb041f77e1a4f4ab56200",
+  "status": "scheduled",
+  "created": "2026-12-02T00:44:32-05:00",
+  "text_sha": "01f0e787322cada2",
+  "hashtags_sent": 5,
+  "ai_sent": false
+ },
+ {
+  "id": "015-thermos-vacuum",
+  "channel": "tiktok",
+  "day": "2026-12-02",
+  "slot": "2026-12-02T15:00",
+  "buffer_post_id": "6b0fb0414d8d8b8a7369ceaf",
+  "status": "scheduled",
+  "created": "2026-12-02T00:44:33-05:00",
+  "text_sha": "23ad3270d05107cf",
+  "hashtags_sent": 5,
+  "ai_sent": false
  }
 ]
