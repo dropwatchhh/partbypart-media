@@ -11,3 +11,4 @@
 - 2026-12-01T03:07-05:00 verify-urls FAILED for 003-onion-tears after 48 tries (12 min): URL is not a direct public file yet (HTTP 404; redirects are not allowed). Nothing was posted; the next run retries.
 - 2026-12-02T00:43-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=1, tiktok=2). Need more rendered+uploaded.
 - 2026-12-03T02:02-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=0, tiktok=0). Need more rendered+uploaded.
+- 2026-12-04T01:46-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=0, tiktok=0). Need more rendered+uploaded.
