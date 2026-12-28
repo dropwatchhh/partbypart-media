@@ -136,3 +136,5 @@
 - 2026-12-27T17:08-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=0, tiktok=0). Need more rendered+uploaded.
 - 2026-12-27T21:22-05:00 Buffer GraphQL documents do not match the live schema: createPost input (youtube): input.assets[0].video: VideoAssetInput has no field url
 - 2026-12-27T21:22-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=0, tiktok=0). Need more rendered+uploaded.
+- 2026-12-28T05:20-05:00 Buffer GraphQL documents do not match the live schema: createPost input (youtube): input.assets[0].video: VideoAssetInput has no field url
+- 2026-12-28T05:20-05:00 LOW STOCK: only 0 day(s) of ready videos (youtube=0, tiktok=0). Need more rendered+uploaded.
